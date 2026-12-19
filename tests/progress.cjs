@@ -1,0 +1,15 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const context = {storage:{get:()=>[],set:()=>{}}};
+vm.runInNewContext(fs.readFileSync('frontend/js/requests.js','utf8'),context);
+const {state} = context.requests;
+assert.equal(state({status:2},1).label,'На рассмотрении');
+assert.equal(state({status:3, downloadStatus:[{size:0,sizeLeft:0}]}).percent,undefined);
+assert.equal(state({status:3, downloadStatus:[{size:100,sizeLeft:101}]}).percent,undefined);
+assert.equal(state({status:3, downloadStatus:[{size:500,sizeLeft:1}]}).percent,99);
+assert.equal(state({status:3, downloadStatus:[{size:100,sizeLeft:0}]}).label,'Импорт');
+assert.equal(state({status:3, downloadStatus4k:[{size:400,sizeLeft:200}]},2,true).percent,50);
+assert.equal(state({status:5,jellyfinMediaId:'ready'}).id,'ready');
+assert.equal(state({status:3},3).label,'Отклонено');
+console.log('PASS Seerr progress, 4K, invalid sizes, import and availability');

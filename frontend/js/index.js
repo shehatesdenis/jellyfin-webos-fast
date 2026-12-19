@@ -519,9 +519,9 @@ function handoff(url, bundle) {
 }
 
 window.addEventListener('message', function (msg) {
-    msg = msg.data;
-
     var contentFrame = document.querySelector('#contentFrame');
+    if (msg.source !== contentFrame.contentWindow || !msg.data) return;
+    msg = msg.data;
 
     switch (msg.type) {
         case 'selectServer':
@@ -533,7 +533,9 @@ window.addEventListener('message', function (msg) {
             contentFrame.src = '';
             break;
         case 'AppHost.exit':
-            webOS.platformBack();
+            contentFrame.style.display = 'none';
+            contentFrame.src = 'about:blank';
+            window.location.reload();
             break;
     }
 });

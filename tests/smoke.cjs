@@ -7,13 +7,13 @@ const fs = require('node:fs');
         const page = await browser.newPage({viewport:{width:1920,height:1080}});
         page.setDefaultTimeout(4500);
         const errors = [], calls = [];
-        let authorized = false;
+        let authorized = false, downloaded = false;
         page.on('pageerror', err => { errors.push(err.message); console.error(err.message); });
         const item = { Id:'a', Name:'Тест', Type:'Movie', UserData:{ PlaybackPositionTicks:20000000 }, RunTimeTicks:250000000 };
         await page.route('**/*', async route => {
             const req = route.request(), u = new URL(req.url()), p = u.pathname;
             if (u.hostname === 'app.test') {
-                if (p.includes('webOSTV')) return route.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.2.5"}),service:{request:(uri,o)=>{if(o.method==="transport")o.onSuccess({configured:true,endpoints:{server:"server",jellyfin:"https://media.test",pairing:"https://signin.test",local:"https://media.test"}})}}}'});
+                if (p.includes('webOSTV')) return route.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.3.0"}),service:{request:(uri,o)=>{if(o.method==="transport")o.onSuccess({configured:true,endpoints:{server:"server",jellyfin:"https://media.test",pairing:"https://signin.test",local:"https://media.test"}})}}}'});
                 return fs.existsSync('frontend'+p) ? route.fulfill({path:'frontend'+p}) : route.abort();
             }
             const headers = {'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'};
@@ -43,10 +43,25 @@ const fs = require('node:fs');
                     headers:{...headers,'accept-ranges':'bytes','content-range':'bytes '+start+'-'+(file.length-1)+'/'+file.length}});
             }
             else if(p.endsWith('/search') || p.endsWith('/discover/trending')) json={results:[{name:'Дюна',mediaType:'tv',id:42},{mediaType:'person'}],totalPages:1};
+            else if(p.endsWith('/user-status')) json={jellyseerrUserId:88};
+            else if(p.endsWith('/request') && req.method()==='GET') json={results:[
+                {type:'movie',requestedBy:{id:99},media:{tmdbId:17},status:2},
+                {type:'movie',requestedBy:{id:88},media:downloaded ? {tmdbId:21,status:5,jellyfinMediaId:'a'} : {tmdbId:21,status:3},status:2}
+            ]};
+            else if(p.endsWith('/movie/21')) json={title:'В пути',mediaInfo:downloaded ? {status:5,jellyfinMediaId:'a'} :
+                {status:3,downloadStatus:[{size:200,sizeLeft:50},{size:100,sizeLeft:25}]}};
+            else if(p.endsWith('/tv/42')) json={name:'Дюна',mediaInfo:{status:2}};
             else if(p.endsWith('/request')) json={id:1};
             else if(p.startsWith('/Sessions/') || p.startsWith('/MediaSegments/')) json={Items:[]};
             else return route.fulfill({status:404,headers});
             return route.fulfill({json,headers});
+        });
+        await page.addInitScript(() => {
+            const timeout = window.setTimeout;
+            window.setTimeout = function (cb,delay,...args) {
+                if (delay === 30000 && cb.name === 'syncQueue') window.tickQueue = cb;
+                return timeout(cb,delay,...args);
+            };
         });
         await page.goto('http://app.test/index.html');
         const click = text => page.getByRole('button',{name:text,exact:true}).first().click();
@@ -57,12 +72,30 @@ const fs = require('node:fs');
         await page.getByPlaceholder('Имя пользователя').fill('Test');
         await click('Войти');
         await page.waitForSelector('.tile');
+        await page.locator('#queue .tile').filter({hasText:'75%'}).waitFor();
+        assert.equal(await page.locator('#queue .tile').count(),1);
+        assert(!calls.some(([p])=>p.endsWith('/movie/17')));
+        await key('ArrowDown');
+        await key('ArrowRight');
+        await key('Enter');
+        await page.getByText('Загрузка · 75%',{exact:true}).waitFor();
+        await key('Escape');
+        downloaded = true;
+        await page.evaluate(()=>{ window.beforePoll = document.activeElement; window.tickQueue(); });
+        await page.locator('#queue .tile').filter({hasText:'Смотреть'}).waitFor();
+        assert(await page.evaluate(()=>window.beforePoll===document.activeElement));
+        await click('Заявки');
+        await page.locator('article .tile').filter({hasText:'Смотреть'}).click();
+        await page.getByText(/Продолжить ·/).waitFor();
+        await key('Escape');
+        await click('Фильмы');
+        await page.waitForSelector('article .tile');
         assert.equal(await page.locator('.tile').count(),12);
         assert.equal(await page.locator('.tile').evaluateAll(nodes=>new Set(nodes.map(n=>n.offsetTop)).size),2);
         assert(await page.locator('#fast nav').evaluate(n=>n.scrollWidth<=n.clientWidth));
         await page.screenshot({path:'build/menu.png'});
         const before = calls.length;
-        await key('ArrowRight');
+        await key('ArrowDown');
         const result = await page.evaluate(()=>{
             const first = document.querySelector('.tile');
             const t = performance.now();
@@ -87,13 +120,15 @@ const fs = require('node:fs');
         await page.locator('.tile').filter({hasText:'Дюна'}).waitFor();
         await click('Seerr · 1');
         await key('Enter');
-        assert.equal(calls.filter(([p])=>p.endsWith('/request')).length,0);
+        assert.equal(calls.filter(([p,body])=>p.endsWith('/request') && body).length,0);
         await key('ArrowRight');
         await key('Enter');
         await page.getByText('Заявка отправлена',{exact:true}).waitFor();
-        assert.equal(calls.filter(([p])=>p.endsWith('/request')).length,1);
+        assert.equal(calls.filter(([p,body])=>p.endsWith('/request') && body).length,1);
         assert(calls.find(([p])=>p==='/Sessions/Playing/Stopped'));
         await key('Escape');
+        await click('Главная');
+        await page.locator('#queue .tile').filter({hasText:'Дюна'}).waitFor();
         await click('Seerr');
         await page.locator('.tile').filter({hasText:'Дюна'}).waitFor();
         await click('Сериалы');

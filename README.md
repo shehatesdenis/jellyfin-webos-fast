@@ -7,17 +7,25 @@
 **A lightweight Jellyfin client for Android TV and Google TV**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.2.5/Jellyfin-Fast-Android-TV-1.2.5.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
+[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.3.0/Jellyfin-Fast-Android-TV-1.3.0.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
 
 </div>
 
-![Library with remote focus on a title](docs/screens/library.jpg)
+![Home with a featured movie and two Seerr downloads](docs/screens/home.jpg)
 
 | Resume a movie and choose tracks | Request a title through Seerr |
 | --- | --- |
 | ![Movie details](docs/screens/details.jpg) | ![Seerr request](docs/screens/seerr.jpg) |
 
 <sub>Actual client screens rendered with fictional titles and original demo artwork. The interface is in Russian.</sub>
+
+## Home and requests
+
+**Главная** picks an unwatched movie from your library and shows six recent additions. The two active requests on the right use dimmed covers. Select **Заявки** to browse your requests. **Jellyfin Web** opens the server interface for features outside the fast catalogue, including other media libraries. It has a separate session and depends on the device browser.
+
+![Movie grid with remote focus](docs/screens/library.jpg)
+
+The client matches the last 100 Seerr requests to your account through Jellyfin Enhanced. It also remembers up to 24 locally requested titles for 30 days per server and user. Visible downloads refresh every 30 seconds. The percentage uses the total bytes and remaining bytes of the reported files. An unknown size shows a status instead. At 100% the app waits for the library ID before offering playback. Seerr and the download client may update at different intervals.
 
 ## Why Fast?
 
@@ -26,7 +34,7 @@ The same local catalogue powers the webOS and Android TV editions. It keeps twel
 ## Install on Android TV
 
 1. Download the signed APK above. This preview targets TVs running Android 7.0 or later with an up-to-date Android System WebView. The package ID is `org.jellyfin.fasttv`.
-2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.2.5.apk`.
+2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.3.0.apk`.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
 
@@ -34,7 +42,7 @@ The server address starts blank. The app stores the session token locally on the
 
 ## What works
 
-- Browse recent additions, movies, series, episodes, favourites and in-progress videos. Choose a section with Up/Down and OK, then press Right to enter the grid.
+- Browse recent additions, movies, series, episodes, favourites and in-progress videos. Choose a section with Left/Right and OK, then press Down to enter it.
 - Move between 12 visible cards using a single focus outline. Arrow navigation reuses existing cards without requesting a new page.
 - Search Jellyfin and optionally Seerr. For Seerr, configure the [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) integration on your server and allow the relevant users to request media. The client uses the plugin’s proxy. No Seerr API key belongs in the TV app.
 - Use the red and green remote buttons to switch search sources, or use the on-screen buttons. A series request covers all seasons. Requests require confirmation.
