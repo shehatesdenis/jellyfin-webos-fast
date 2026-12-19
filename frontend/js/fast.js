@@ -4,8 +4,8 @@ var fastMenu = (function () {
     'use strict';
     var root, nav, heading, input, grid, status, footer, dialog;
     var user, mode, page, generation = 0, rows, lastFocus, debounce;
-    var size = 12, cols = 6;
-    var tabs = ['Новинки', 'Продолжить', 'Фильмы', 'Сериалы', 'Избранное', 'Поиск', 'Seerr', 'Профиль'];
+    var size = 12, cols = 6, sort = 0;
+    var tabs = ['Главная', 'Продолжить', 'Фильмы', 'Сериалы', 'Избранное', 'Поиск', 'Seerr', 'Профиль', 'Заявки', 'Jellyfin Web'];
     var useLocalHttpArtwork = false;
     var proxy = '/JellyfinEnhanced/jellyseerr';
 
@@ -31,19 +31,10 @@ var fastMenu = (function () {
         root.hidden = true;
         nav = el(root, 'nav');
         el(nav, 'strong', 'Jellyfin Fast');
-        var icons = [
-            'M12 2l2.8 6.7L22 12l-7.2 3.3L12 22l-2.8-6.7L2 12l7.2-3.3Z',
-            'M4 6a10 10 0 1 1-1 10M3 2v5h5M10 8l6 4-6 4Z',
-            'M3 4h18v16H3ZM7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4',
-            'M2 4h20v13H2ZM8 21h8M12 17v4',
-            'M12 21L3 12C-2 5 7 0 12 7c5-7 14-2 9 5Z',
-            'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l7 7',
-            'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-2 6-6 2 2-6Z',
-            'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0Z'
-        ];
         tabs.forEach(function (name, i) {
-            var tab = button(nav, name, function () {
-                if (i === 7) {
+            button(nav, name, function () {
+                if (i === 9) { tv.fullWeb(); }
+                else if (i === 7) {
                     tv.settings();
                 } else {
                     mode = i;
@@ -52,8 +43,11 @@ var fastMenu = (function () {
                     (mode === 5 ? input : nav.children[i + 1]).focus();
                 }
             });
-            tab.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="' + icons[i] + '"/></svg>');
         });
+        hero = el(root,'header');
+        feature = el(hero,'section');
+        queue = el(hero,'div');
+        queue.id = 'queue';
         var bar = el(root, 'section');
         heading = el(bar, 'b');
         input = el(bar, 'input');
@@ -108,7 +102,7 @@ var fastMenu = (function () {
 
     function inspect(item, tile) {
         var info = item.mediaInfo || {};
-        var id = info.jellyfinMediaId || info.jellyfinMediaId4k;
+        var id = item.progress ? item.progress.id : info.jellyfinMediaId || info.jellyfinMediaId4k;
         if (id) return details(id);
         lastFocus = tile;
         dialog.textContent = '';
@@ -119,8 +113,13 @@ var fastMenu = (function () {
         el(dialog, 'p', item.overview || 'Нет описания');
         var message = el(dialog, 'p', '');
         button(dialog, 'Закрыть', closeDialog).focus();
+        if (item.progress) {
+            message.textContent = item.progress.label + (item.progress.percent == null ? '' : ' · ' + item.progress.percent + '%');
+            return;
+        }
         if (info.status >= 2) {
-            message.textContent = ['','','Заявка на рассмотрении','В обработке','Частично доступно','В медиатеке','Удалено'][info.status] || 'Проверьте статус в Seerr';
+            var progress = requests.state(info);
+            message.textContent = progress.label + (progress.percent == null ? '' : ' · ' + progress.percent + '%');
             return;
         }
         var isSeries = item.mediaType === 'tv';
@@ -132,7 +131,11 @@ var fastMenu = (function () {
             message.textContent = 'Отправка…';
             var body = { mediaId: item.id, mediaType: item.mediaType };
             if (isSeries) body.seasons = 'all';
+            var ticket = generation, account = tv.credentials();
             api(proxy + '/request', body).then(function () {
+                if (account !== tv.credentials()) return;
+                requests.remember(item);
+                if (ticket !== generation) return;
                 message.textContent = 'Заявка отправлена';
                 item.mediaInfo = { status: 2 };
                 tile.lastChild.textContent = 'Seerr · Заявка отправлена';
@@ -142,8 +145,22 @@ var fastMenu = (function () {
         });
     }
 
-    function card(item, remote) {
-        var tile = button(grid, '', function () {
+    function posterImage(art, url) {
+        // Old webOS trust stores may reject TMDB. Only public, validated
+        // poster paths can use the fallback when explicitly enabled in the profile.
+        var poster = art.querySelector('img') || el(art, 'img');
+        var fallback = storage.get('allowHttpPosters') === true;
+        if (fallback) poster.onerror = function () {
+            poster.onerror = null;
+            useLocalHttpArtwork = true;
+            poster.src = url.replace('https:', 'http:');
+        };
+        poster.alt = '';
+        poster.src = fallback && useLocalHttpArtwork ? url.replace('https:', 'http:') : url;
+    }
+
+    function card(item, remote, parent) {
+        var tile = button(parent || grid, '', function () {
             tile.focus();
             if (remote) inspect(item, tile);
             else details(item.Id);
@@ -166,20 +183,12 @@ var fastMenu = (function () {
             if (tag) url = tv.url('/Items/' + item.Id + '/Images/Primary?maxWidth=240&maxHeight=320&quality=80&tag=' + encodeURIComponent(tag));
         }
         if (remote && url) {
-            // Old webOS trust stores may reject TMDB. Only public, validated
-            // poster paths can use the fallback when explicitly enabled in the profile.
-            var poster = el(art, 'img');
-            var fallback = storage.get('allowHttpPosters') === true;
-            if (fallback) poster.onerror = function () {
-                poster.onerror = null;
-                useLocalHttpArtwork = true;
-                poster.src = url.replace('https:', 'http:');
-            };
-            poster.alt = '';
-            poster.src = fallback && useLocalHttpArtwork ? url.replace('https:', 'http:') : url;
+            tile.dataset.path = item.posterPath;
+            posterImage(art, url);
         } else if (url) art.style.backgroundImage = 'url("' + url + '")';
         el(tile, 'b', title);
         el(tile, 'small', meta);
+        return tile;
     }
 
     // Keep independently paged sources. Switching between them needs no network round trip.
@@ -216,12 +225,194 @@ var fastMenu = (function () {
                 load(true);
             }
         }
+        if (mode === 2 || mode === 3 || mode === 4) {
+            button(footer, 'Порядок · ' + ['А–Я','Недавно добавлено','Год выхода','Рейтинг'][sort], function () {
+                sort = (sort + 1) % 4;
+                page = 0;
+                nav.children[mode + 1].focus();
+                load();
+            });
+        }
         if (page || offset) button(footer, '‹ Назад', function () { change(-1); });
         if (source.more || list.length > offset + size) button(footer, 'Дальше ›', function () { change(1); });
         if (source.error) button(footer, 'Повторить', function () { nav.children[mode + 1].focus(); load(true); });
     }
 
+    // Keep requests separate from search. Ignore results after page changes and logout.
+    var jobs = [], poll, hero, feature, queue;
+    function fetchExtra(path) {
+        var job = api(path);
+        jobs.push(job);
+        function remove() {
+            var i = jobs.indexOf(job);
+            if (i !== -1) jobs.splice(i, 1);
+        }
+        job.then(remove, remove);
+        return job;
+    }
+    function stopExtra() {
+        clearTimeout(poll);
+        jobs.forEach(function (job) { job.abort(); });
+        jobs = [];
+    }
+    function meter(tile, item) {
+        var p = item.progress, art = tile.firstChild, label = tile.lastChild;
+        var overlay = art.querySelector('em');
+        if (!overlay) overlay = el(art,'em');
+        overlay.textContent = '';
+        tile.className = 'tile' + (p.id ? '' : ' waiting');
+        if (p.percent != null) {
+            el(overlay,'strong',p.percent + '%');
+            var track = el(overlay,'i');
+            el(track,'span').style.width = p.percent + '%';
+        } else if (!p.id) el(overlay,'span',p.label);
+        label.textContent = p.label;
+        tile.children[1].textContent = item.title || 'Заявка Seerr';
+        if (tile.dataset.path !== item.posterPath && /^\/[\w.-]+$/.test(item.posterPath)) {
+            tile.dataset.path = item.posterPath;
+            posterImage(art, 'https://image.tmdb.org/t/p/w185' + item.posterPath);
+        }
+    }
+
+    function requested(token, compact) {
+        function active() { return generation === token; }
+        requests.list(fetchExtra, active, function (items, offline) {
+            var target = compact ? queue : grid;
+            var count = compact ? 2 : size;
+            if (compact) {
+                items = items.filter(function (x) { return !x.completed; });
+                items.sort(function (a,b) { return Number(b.progress.percent != null) - Number(a.progress.percent != null); });
+            }
+            var visible = items.slice(page * count, (page + 1) * count);
+            if (!compact) {
+                status.textContent = offline ? 'Список Seerr недоступен' : items.length ? 'Мои заявки · ' + items.length : 'Пока нет заявок';
+                function move(n) { page += n; nav.children[9].focus(); load(); }
+                if (page) button(footer, '‹ Назад', function () { move(-1); });
+                if (items.length > (page + 1) * count) button(footer, 'Дальше ›', function () { move(1); });
+                if (offline) button(footer,'Обновить',function () { move(0); });
+            }
+            if (!visible.length) { rows = null; return; }
+            if (compact) {
+                queue.hidden = false;
+                el(queue,'h3','Мои заявки');
+            }
+            var tiles = visible.map(function (item) {
+                var tile = card(item, true, target);
+                meter(tile, item);
+                return tile;
+            });
+            rows = null;
+            function schedule() {
+                if (visible.some(function (item) { return !item.progress.id && !item.completed; }))
+                    poll = setTimeout(syncQueue, 30000);
+            }
+            function syncQueue() {
+                if (!active()) return;
+                if (document.hidden || document.getElementById('screen') || document.getElementById('cinema') || !dialog.hidden) {
+                    poll = setTimeout(syncQueue, 5000);
+                    return;
+                }
+                // One request per screen, even for twelve simultaneous downloads.
+                requests.list(fetchExtra, active, function (fresh, offline) {
+                    var needDetails = false;
+                    visible.forEach(function (item, i) {
+                        if (item.progress.id || item.completed) return;
+                        var match = fresh.filter(function (x) { return x.id === item.id && x.mediaType === item.mediaType; })[0];
+                        if (offline || !match || !match.request || !item.title) {
+                            item.retry = needDetails = true;
+                            return;
+                        }
+                        item.request = match.request;
+                        item.mediaInfo = match.mediaInfo;
+                        item.progress = match.progress;
+                        item.completed = match.completed;
+                        meter(tiles[i],item);
+                    });
+                    if (needDetails) cycle(true);
+                    else schedule();
+                });
+            }
+            function cycle(retryOnly) {
+                if (!active()) return;
+                if (document.hidden || document.getElementById('screen') || document.getElementById('cinema') || !dialog.hidden) {
+                    poll = setTimeout(function () { cycle(retryOnly); }, 5000);
+                    return;
+                }
+                var next = 0, pending = 0;
+                function pump() {
+                    if (!active()) return;
+                    while (next < visible.length && pending < 2) {
+                        var i = next++;
+                        if (retryOnly && !visible[i].retry) continue;
+                        visible[i].retry = false;
+                        if (visible[i].progress.id && visible[i].title) continue;
+                        pending++;
+                        update(i);
+                    }
+                    if (!pending) schedule();
+                }
+                function update(i) {
+                    requests.refresh(visible[i], fetchExtra, function (item) {
+                        if (!active()) return;
+                        pending--;
+                        if (!item) {
+                            item = visible[i];
+                            item.progress = {label:'Нет связи'};
+                        }
+                        meter(tiles[i],item);
+                        pump();
+                    });
+                }
+                pump();
+            }
+            cycle();
+        });
+    }
+
+    function home(token) {
+        status.textContent = 'Загрузка…';
+        heading.textContent = 'Недавно добавлено';
+        var suffix = '&userId=' + encodeURIComponent(user) + '&imageTypeLimit=1&fields=Overview,Genres';
+        function show(item) {
+            if (token !== generation || !item) return;
+            feature.textContent = '';
+            var tag = item.BackdropImageTags && item.BackdropImageTags[0];
+            var kind = tag ? 'Backdrop/0' : 'Primary';
+            var id = item.Id;
+            if (tag || item.ImageTags && item.ImageTags.Primary) {
+                var path = tv.url('/Items/' + id + '/Images/' + kind + '?maxWidth=1200&quality=80');
+                hero.style.backgroundImage = 'url("' + path + '")';
+            }
+            el(feature,'small','ВЫБОР НА ВЕЧЕР');
+            el(feature,'h1',item.Name);
+            el(feature,'div',[item.ProductionYear, (item.Genres || []).slice(0,2).join(' · '),
+                item.CommunityRating && '★ ' + item.CommunityRating].filter(Boolean).join('   ·   '));
+            el(feature,'p',item.Overview || '');
+            button(feature,'Подробнее',function () { details(id); });
+            rows = null;
+        }
+        var latest = fetchExtra('/Items?recursive=true&includeItemTypes=Movie,Series&sortBy=DateCreated&sortOrder=Descending&limit=6' + suffix);
+        var pick = fetchExtra('/Items?recursive=true&includeItemTypes=Movie&isPlayed=false&sortBy=Random&limit=1' + suffix)
+            .then(function (d) { return d.Items && d.Items[0]; },function () { return null; });
+        var fallback = latest.then(function (d) {
+            if (token !== generation) return;
+            var list = (d.Items || []).slice(0,6);
+            list.forEach(function (item) { card(item,false); });
+            status.textContent = list.length ? '' : 'Нет новых фильмов';
+            rows = null;
+            return list[0];
+        }, function () {
+            if (token !== generation) return;
+            status.textContent = 'Не удалось загрузить библиотеку';
+            button(footer,'Повторить',function () { nav.children[1].click(); });
+            rows = null;
+        });
+        pick.then(function (item) { if (item) show(item); else fallback.then(show); });
+        requested(token,true);
+    }
+
     function cancelLists() {
+        stopExtra();
         if (!sources) return;
         sources.forEach(function (s) {
             if (s.pending && s.request) s.request.abort();
@@ -240,6 +431,13 @@ var fastMenu = (function () {
         for (var i = 0; i < tabs.length; i++) nav.children[i + 1].className = i === mode ? 'current' : '';
         grid.textContent = footer.textContent = '';
         rows = null;
+        hero.hidden = mode !== 0;
+        hero.style.backgroundImage = '';
+        feature.textContent = queue.textContent = '';
+        queue.hidden = true;
+        root.dataset.mode = mode;
+        if (mode === 0) return home(token);
+        if (mode === 8) { status.textContent = 'Загрузка…'; return requested(token,false); }
         var query = encodeURIComponent(input.value.trim());
         if (mode === 5 && !query) {
             status.textContent = 'Введите название';
@@ -289,8 +487,9 @@ var fastMenu = (function () {
         }
         var path = mode === 1 ? '/UserItems/Resume?mediaTypes=Video' : '/Items?recursive=true&includeItemTypes=' +
             (mode === 2 ? 'Movie' : mode === 3 ? 'Series' : 'Movie,Series');
-        if (mode === 0) path += '&sortBy=DateCreated&sortOrder=Descending';
-        if (mode === 2 || mode === 3 || mode === 4) path += '&sortBy=SortName';
+
+        if (mode === 2 || mode === 3 || mode === 4) path += '&sortBy=' +
+            ['SortName','DateCreated','PremiereDate','CommunityRating'][sort] + (sort ? '&sortOrder=Descending' : '');
         if (mode === 4) path += '&isFavorite=true';
         if (mode === 5) path += '&searchTerm=' + query;
         fetchList(path + '&userId=' + encodeURIComponent(user) + '&limit=' + size + '&startIndex=' + page * size +
@@ -326,15 +525,18 @@ var fastMenu = (function () {
             return;
         }
         if (dialog.hidden && target.parentNode === nav) {
-            if (k === 39) (input.hidden ? grid.firstChild || footer.firstChild || target : input).focus();
-            if (k === 38 && target.previousElementSibling.tagName === 'BUTTON') target.previousElementSibling.focus();
-            if (k === 40 && target.nextElementSibling) target.nextElementSibling.focus();
+            if (k === 40) (input.hidden ? feature.querySelector('button') || queue.querySelector('button') ||
+                grid.firstChild || footer.firstChild || target : input).focus();
+            if (k === 37 && target.previousElementSibling.tagName === 'BUTTON') target.previousElementSibling.focus();
+            if (k === 39 && target.nextElementSibling) target.nextElementSibling.focus();
             return;
         }
         if (!rows) {
             rows = dialog.hidden ? [] : [Array.prototype.slice.call(dialog.querySelectorAll('button:enabled'))];
             if (dialog.hidden) {
                 if (!input.hidden) rows.push([input]);
+                var heroButtons = hero.querySelectorAll('button');
+                if (!hero.hidden && heroButtons.length) rows.push(Array.prototype.slice.call(heroButtons));
                 for (var i = 0; i < grid.children.length; i += cols) rows.push(Array.prototype.slice.call(grid.children, i, i + cols));
                 if (footer.children.length) rows.push(Array.prototype.slice.call(footer.children));
             }
@@ -350,11 +552,12 @@ var fastMenu = (function () {
         }
     }
 
-    function start(uid) {
+    function start(uid, server) {
+        requests.start(server, uid);
         if (!root) build();
         root.hidden = false;
         user = uid;
-        mode = page = 0;
+        mode = page = sort = 0;
         input.value = '';
         load();
         nav.children[1].focus();

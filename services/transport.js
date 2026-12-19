@@ -13,7 +13,11 @@ module.exports = function (profile, ready) {
             res.end();
         }
         var origin = req.headers.origin;
-        if (req.url.indexOf(prefix + '/') !== 0 || (origin && origin !== 'null' && origin !== 'file://' && origin !== 'file://org.jellyfin.webos.fast')) return end(403);
+        var local = '127.0.0.1:' + server.address().port;
+        var web = origin === 'http://' + local;
+        if (req.headers.host !== local || req.url.indexOf(prefix + '/') !== 0 ||
+            (origin && !web && origin !== 'null' && origin !== 'file://' && origin !== 'file://org.jellyfin.webos.fast')) return end(403);
+        res.setHeader('Referrer-Policy', 'no-referrer');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', 'authorization,content-type,range');
         res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,POST,DELETE,OPTIONS');
@@ -22,13 +26,16 @@ module.exports = function (profile, ready) {
         var pairing = path.indexOf('/pair/') === 0;
         if (pairing) {
             path = path.slice(5);
-            if (req.method !== 'POST' || !/^\/v1\/(new|poll|cancel)$/.test(path)) return end(403);
+            if (web || req.method !== 'POST' || !/^\/v1\/(new|poll|cancel)$/.test(path)) return end(403);
         }
         if (!/^\/[A-Za-z0-9]/.test(path)) return end(400);
         var host = pairing ? profile.pairHost : profile.jellyfinHost;
         var headers = {};
-        ['content-type','content-length','range','if-range','if-none-match','authorization'].forEach(function (name) {
-            if (req.headers[name] && !(pairing && name === 'authorization')) headers[name] = req.headers[name];
+        var allowed = ['content-type','content-length'];
+        if (!pairing) allowed = allowed.concat(['range','if-range','if-none-match','authorization',
+            'x-emby-authorization','x-emby-token','x-mediabrowser-token','accept','accept-language']);
+        allowed.forEach(function (name) {
+            if (req.headers[name]) headers[name] = req.headers[name];
         });
         var out = https.request({
             hostname: host, servername: host, port: 443, path: path, method: req.method,

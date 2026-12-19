@@ -7,11 +7,11 @@
 **A lightweight Jellyfin client for LG webOS**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v1.2.5/org.jellyfin.webos.fast_1.2.5_all.ipk) · [Android TV](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/android-tv) · [Русская инструкция](FAST.md) · [Authentik setup](pairing/README.md)
+[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v1.3.0/org.jellyfin.webos.fast_1.3.0_all.ipk) · [Android TV](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/android-tv) · [Русская инструкция](FAST.md) · [Authentik setup](pairing/README.md)
 
 </div>
 
-![Library with remote focus on a title](docs/screens/library.jpg)
+![Home with a featured movie and two Seerr downloads](docs/screens/home.jpg)
 
 | Resume a movie and choose tracks | Request a title through Seerr |
 | --- | --- |
@@ -19,13 +19,21 @@ Browse with a remote, play directly and find new titles through Seerr.
 
 <sub>Actual client screens rendered with fictional titles and original demo artwork. The interface is in Russian.</sub>
 
+## Home and requests
+
+**Главная** picks an unwatched movie from your library and shows six recent additions. The two active requests on the right use dimmed covers. Select **Заявки** to browse your requests. **Jellyfin Web** opens the server interface for features outside the fast catalogue, including other media libraries. It has a separate session and depends on the device browser.
+
+![Movie grid with remote focus](docs/screens/library.jpg)
+
+The client matches the last 100 Seerr requests to your account through Jellyfin Enhanced. It also remembers up to 24 locally requested titles for 30 days per server and user. Visible downloads refresh every 30 seconds. The percentage uses the total bytes and remaining bytes of the reported files. An unknown size shows a status instead. At 100% the app waits for the library ID before offering playback. Seerr and the download client may update at different intervals.
+
 ## Why Fast?
 
-The catalogue and player run locally. Only twelve cards are on screen, and a single focus outline moves between them. Jellyfin Web loads only when you choose it in the profile. The independent app ID `org.jellyfin.webos.fast` lets you keep the original Jellyfin client installed.
+The catalogue and player run locally. Only twelve cards are on screen, and a single focus outline moves between them. Jellyfin Web loads only when selected from the top bar or profile. The independent app ID `org.jellyfin.webos.fast` lets you keep the original Jellyfin client installed.
 
 ## Install on your TV or projector
 
-1. Download the file ending in `_all.ipk` from [the webOS release](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/tag/v1.2.5). The source archives are for developers.
+1. Download the file ending in `_all.ipk` from [the webOS release](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/tag/v1.3.0). The source archives are for developers.
 2. On a stock device, follow [LG’s Developer Mode guide](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app). Pair your device with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) and install the downloaded IPK. If you already manage a rooted device, use your existing IPK installer.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
@@ -34,7 +42,7 @@ The server address starts blank. The app stores the session token locally on the
 
 ## What works
 
-- Browse recent additions, movies, series, episodes, favourites and in-progress videos. Choose a section with Up/Down and OK, then press Right to enter the grid.
+- Browse recent additions, movies, series, episodes, favourites and in-progress videos. Choose a section with Left/Right and OK, then press Down to enter it.
 - Move between 12 visible cards using a single focus outline. Arrow navigation reuses existing cards without requesting a new page.
 - Search Jellyfin and optionally Seerr. For Seerr, configure the [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) integration on your server and allow the relevant users to request media. The client uses the plugin’s proxy. No Seerr API key belongs in the TV app.
 - Use the red and green remote buttons to switch search sources, or use the on-screen buttons. A series request covers all seasons. Requests require confirmation.
@@ -68,4 +76,4 @@ Based on [jellyfin/jellyfin-webos at 407a130](https://github.com/jellyfin/jellyf
 
 A configured private build offers **Войти через Authentik** independently of Quick Connect. Scan the locally generated QR, sign in with Authentik on your phone and approve the TV. No code entry is required. This needs the [pairing service and a device profile](pairing/README.md). The regular Quick Connect and password options remain available.
 
-The webOS service uses your public CA certificate only for the configured Jellyfin and pairing hosts. It does not modify the TV trust store. The optional full Jellyfin Web view still depends on system browser trust. See the [QR generator license](frontend/vendor/qrcode.LICENSE.txt).
+The webOS service uses your public CA certificate only for the configured Jellyfin and pairing hosts. It does not modify the TV trust store. The full web interface can also load through the private profile. It uses a separate login. WebSocket features such as SyncPlay are not relayed by the private webOS service. See the [QR generator license](frontend/vendor/qrcode.LICENSE.txt).

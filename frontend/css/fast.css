@@ -1,78 +1,102 @@
+/* A static gradient over one backdrop, with one movable focus layer on the grid. */
 #fast {
-    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-    padding: 1vh 2.4vw 0 19vw; background: #0a0e17; color: #f4f7ff;
-    overflow: hidden; font-size: 1.45vw;
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; padding: 0 3.2vw;
+    background: linear-gradient(155deg,#192038,#090b12 62%); color: #f7f8ff;
+    overflow: hidden; font-size: 1.36vw;
 }
 #fast[hidden], #fast [hidden] { display: none; }
 #fast button, #fast input {
     transition: none; -webkit-transition: none; width: auto; white-space: nowrap;
-    font: inherit; color: inherit; border: 0; padding: .5vw 1vw;
-    margin: 0 .28vw; background: #202a3b; border-radius: .55vw;
+    font: inherit; color: inherit; border: 0; padding: .56vw 1.15vw;
+    margin: 0 .22vw; background: rgba(235,240,255,.13); border-radius: 2vw;
 }
-#fast button.current { background: #20394c; color: #88e8ff; }
-#fast :focus { outline: .18vw solid #79e7ff; outline-offset: .12vw; }
-#fast button:focus { background: #92ecff; color: #071623; outline: none; }
-#fast nav {
-    position: absolute; top: 0; left: 0; width: 17vw; height: 100%;
-    background: #101725; padding: 0 1.1vw;
-}
-#fast strong {
-    display: block; font-size: 1.82vw; line-height: 12vh; margin-bottom: 5vh;
-    padding-left: 3.65vw; background: url(../assets/icon-transparent80.png) no-repeat left center;
-    background-size: 3.4vw; white-space: nowrap;
-}
-#fast nav button {
-    display: flex; align-items: center; width: 100%; height: 7.6vh; margin: .8vh 0;
-    font-size: 1.5vw; text-align: left;
-}
-#fast nav button:not(.current):not(:focus) { background: transparent; color: #b6c4da; }
-#fast nav button:last-child { margin-top: 9vh; }
-#fast nav svg { width: 1.68vw; height: 1.68vw; margin-right: .9vw; }
-#fast section, #fast footer { display: flex; align-items: center; }
-#fast section { height: 10vh; padding: 0 .52vw; }
-#fast section b { font-size: 2.05vw; }
+#fast button.current { background: #323949; color: white; }
+#fast :focus { outline: .18vw solid white; }
+#fast button:focus, #queue .tile:focus { background: #fafbff; color: #111622; outline: none; }
+#fast nav { display: flex; align-items: center; height: 10vh; justify-content: center; }
+#fast nav strong { background: url(../assets/icon-transparent80.png) no-repeat left center;
+    font-size: 0; background-size: 2.8vw; width: 3.7vw; height: 3vw; }
+#fast nav button { margin: 0 .08vw; letter-spacing: -.025vw; font-size: 1.32vw; font-weight: 600; padding: .68vw .94vw; }
+#fast nav button:not(.current):not(:focus) { background: transparent; color: #c3c9d6; }
+#fast > section, #fast footer { display: flex; align-items: center; }
+#fast > section { height: 7vh; padding: 0 .62vw; }
+#fast > section b { font-size: 1.84vw; letter-spacing: -.05vw; }
 #fast input { width: 33vw; margin-left: 1.5vw; }
-#fast section span { margin-left: auto; color: #9fb3ca; font-size: 1.32vw; }
-#fast article { height: 80vh; display: flex; flex-wrap: wrap; align-content: flex-start; }
+#fast > section span { margin-left: auto; color: #b6bed2; font-size: 1.27vw; }
+#fast article { height: 76vh; display: flex; flex-wrap: wrap; align-content: flex-start; }
+#fast[data-mode="0"] article { height: 38vh; }
 #fast .tile {
-    width: 12vw; height: 38vh; margin: .8vh .54vw 1.2vh; padding: 0 0 .4vh;
-    text-align: left; overflow: hidden; font-size: 1.27vw; background: transparent;
+    width: 14.28vw; height: 36.3vh; margin: .8vh .66vw .9vh; padding: 0;
+    text-align: left; overflow: hidden; font-size: 1.28vw; background: transparent; border-radius: .82vw;
 }
 #fast .tile:focus { background: transparent; color: inherit; outline: none; }
 #focusRing {
-    position: absolute; top: -.5vh; left: -.25vw; width: 12.5vw; height: 39vh;
-    pointer-events: none; border: .22vw solid #80e5ff; border-radius: .65vw;
+    position: absolute; top: -.5vh; left: -.28vw; width: 14.84vw; height: 30.9vh;
+    pointer-events: none; border: .24vw solid white; border-radius: 1.05vw;
     transform: translate3d(-150vw,0,0); will-change: transform;
 }
 #fast .art {
-    display: block; width: 100%; height: 31vh; background: #182232 center center no-repeat;
-    background-size: cover; margin: 0 0 .6vh; border-radius: .55vw;
+    display: block; position: relative; width: 100%; height: 29.9vh; background: #222b3d center center no-repeat;
+    background-size: cover; margin: 0 0 .7vh; border-radius: .82vw; overflow: hidden;
 }
 #fast .art img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-#fast .tile b, #fast small {
+#fast .tile b, #fast .tile small {
     display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-    padding: 0 .24vw; line-height: 3vh;
+    padding: 0 .2vw; line-height: 3.1vh; letter-spacing: -.015vw;
 }
-#fast small { color: #a1b3ca; font-size: 1.06vw; line-height: 2.6vh; }
-#fast footer { height: 8vh; justify-content: center; font-size: 1.32vw; }
-#fast aside { position: absolute; left: 15%; top: 17%; width: 70%; padding: 3vw; z-index: 2;
-    background: #182438; border: .15vw solid #77daf4; border-radius: 1vw; }
+#fast .tile small { color: #aab4ca; font-size: 1.1vw; line-height: 2.6vh; }
+#fast footer { height: 7vh; justify-content: center; font-size: 1.25vw; }
+#fast aside { position: absolute; left: 20%; top: 22%; width: 60%; padding: 3.2vw; z-index: 2;
+    background: #242939; border-radius: 1.7vw; box-shadow: 0 0 0 100vw rgba(0,0,0,.68); }
+#fast aside h2 { margin: 0; font-size: 2.75vw; }
 #fast p { line-height: 1.4; max-height: 28vh; overflow: hidden; }
 #fast.modal > :not(aside) { pointer-events: none; }
+#fast header {
+    height: 43vh; margin: .4vh .64vw 1vh; border-radius: 1.55vw; overflow: hidden; position: relative;
+    background: #243049 center 38% no-repeat; background-size: cover;
+}
+#fast header section {
+    height: 100%; padding: 4vh 3vw;
+    background: linear-gradient(90deg,rgba(8,12,23,.97),rgba(8,12,23,.78) 44%,rgba(8,12,23,.08) 67%,rgba(8,12,23,.42));
+}
+#fast header section small { font-weight: 700; font-size: 1.03vw; letter-spacing: .18vw; color: #a1dcff; }
+#fast h1 { margin: 1.2vh 0; line-height: 1.08; font-size: 3.7vw; letter-spacing: -.13vw;
+    width: 51vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fast header section div { font-size: 1.23vw; color: #d3dded; }
+#fast header p { width: 39vw; height: 7vh; margin: 1.6vh 0 2vh; color: #e0e4ef;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#fast header section button { font-weight: 600; margin-left: 0; padding: .75vw 1.7vw; background: #394257; }
+#fast header section button:focus { background: white; }
+#queue { position: absolute; right: 1.6vw; top: 2.1vh; padding: 1.6vh 1vw;
+    border-radius: 1.3vw; background: rgba(8,12,22,.86); }
+#queue h3 { font-size: 1.3vw; line-height: 3vh; margin: 0 .65vw 1.1vh; }
+#queue .tile { display: inline-block; vertical-align: top; margin: 0 .35vw; padding: .34vw;
+    width: 10.6vw; height: 31vh; font-size: 1.12vw; }
+#queue .art { height: 23vh; }
+#queue .tile small { font-size: 1vw; }
+#queue .tile:focus small { color: #35394a; }
+#fast .waiting .art img { opacity: .46; }
+#fast .art em { position: absolute; bottom: 0; left: 0; width: 100%; padding: 1vw .75vw;
+    color: white; font-style: normal; font-size: 1.06vw; text-align: center; white-space: normal;
+    background: linear-gradient(transparent,rgba(0,0,0,.84)); }
+#fast .art em:empty { display: none; }
+#fast .art strong { display: block; font-size: 1.78vw; }
+#fast .art i { display: block; height: .42vw; background: #676b76; border-radius: 1vw; margin-top: .5vw; }
+#fast .art i span { display: block; height: 100%; background: #8de7ff; border-radius: inherit; }
 #screen, #cinema {
-    position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #0c1421;
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(130deg,#202a40,#080a11 80%);
     color: #eef5ff; font-size: 1.65vw; overflow: auto; padding: 5vh 8vw;
 }
-#screen h1 { font-size: 2.7vw; margin: 0 0 2vh; }
+#screen h1 { font-size: 3.1vw; letter-spacing: -.08vw; max-width: 53vw; margin: 0 0 2vh; }
 #screen h2 { font-size: 4vw; letter-spacing: .5vw; color: #6cdfff; }
-#screen img { position: absolute; top: 15vh; right: 8vw; width: 24vw; max-height: 74vh; object-fit: contain; }
+#screen img { position: absolute; top: 15vh; right: 8vw; width: 24vw; max-height: 74vh; object-fit: contain; border-radius: 1.35vw; }
 #screen p { line-height: 1.45; color: #b7c8db; max-width: 53vw; margin: 1.5vh 0; }
 #screen button, #screen input {
     display: block; padding: 1.3vh 1.5vw; width: 51vw; margin: 1.2vh 0; border: 0;
-    border-radius: .55vw; background: #1c2b40; color: inherit; font: inherit; text-align: left;
+    border-radius: 1vw; background: rgba(193,210,244,.12); color: inherit; font: inherit; text-align: left;
     transition: none; -webkit-transition: none;
 }
-#screen :focus { outline: .2vw solid #68e1ff; background: #14668a; }
+#screen :focus { outline: none; background: white; color: #101520; }
 #cinema { padding: 0; background: black; overflow: hidden; outline: none; }
 #cinema video { width: 100%; height: 100%; }
 #cinema div, #cinema button {

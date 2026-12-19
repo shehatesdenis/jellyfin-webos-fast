@@ -10,8 +10,9 @@ var tv = (function () {
         var promise = new Promise(function (resolve, reject) {
             req.open(method || (data ? 'POST' : 'GET'), url(path));
             req.timeout = 20000;
-            var auth = 'MediaBrowser Client="Jellyfin Fast", Device="LG webOS", DeviceId="' +
-                appInfo.deviceId + '", Version="1.2.5"';
+            var device = window.FastTV ? 'Android TV' : 'LG webOS';
+            var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
+                appInfo.deviceId + '", Version="1.3.0"';
             if (current) auth += ', Token="' + current.AccessToken + '"';
             req.setRequestHeader('Authorization', auth);
             if (data) req.setRequestHeader('Content-Type', 'application/json');
@@ -114,7 +115,7 @@ var tv = (function () {
         session = { AccessToken: result.AccessToken, id: result.User.Id, name: result.User.Name };
         storage.set(storageKey, session);
         close();
-        fastMenu.start(session.id);
+        fastMenu.start(session.id,serverId);
     }
 
     function login(error) {
@@ -164,6 +165,7 @@ var tv = (function () {
             return;
         }
         function send(action, data) {
+            if (window.androidPair) return window.androidPair(action, data);
             return new Promise(function (resolve, reject) {
                 var req = new XMLHttpRequest();
                 req.open('POST', service.local + '/v1/' + action);
@@ -189,7 +191,7 @@ var tv = (function () {
             function cancel() { send('cancel', pair).catch(function () {}); }
             if (key !== revision) return cancel();
             cancelPairing = cancel;
-            label.textContent = 'Отсканируйте QR-код на телефоне. Войдите в Authentik и подтвердите подключение проектора.';
+            label.textContent = 'Отсканируйте QR-код на телефоне. Войдите в Authentik и подтвердите подключение устройства.';
             node('p', service.origin + ' · Ссылка действует 5 минут').className = 'ssoLink';
             showQr(service.origin + '/pair#' + pair.ticket, key);
             function check() {
@@ -274,8 +276,24 @@ var tv = (function () {
             session.id = me.Id;
             session.name = me.Name;
             close();
-            fastMenu.start(me.Id);
+            fastMenu.start(me.Id,serverId);
         }, function () { if (revision === key) servers(); });
+    }
+
+    function fullWeb() {
+        if (window.FastTV) { window.FastTV.web(base + '/web/'); return; }
+        var original = session;
+        getTextToInject(function (bundle) {
+            if (session !== original) return;
+            close();
+            fastMenu.stop();
+            handoff(url('/web/index.html'), bundle);
+        }, function () {
+            if (session !== original) return;
+            screen('Jellyfin Web');
+            node('p', 'Не удалось загрузить интерфейс телевизора.');
+            btn('К каталогу', close).focus();
+        });
     }
 
     function settings() {
@@ -283,13 +301,7 @@ var tv = (function () {
         node('p', base);
         btn('К каталогу', close);
         if (transport.pairing(serverId)) btn('Войти через Authentik', function () { authentik(settings); });
-        btn('Jellyfin Web · полный интерфейс', function () {
-            close();
-            fastMenu.stop();
-            document.querySelector('.container').style.display = '';
-            displayConnecting();
-            getManifest(base);
-        });
+        btn('Jellyfin Web · полный интерфейс', fullWeb);
         function artworkLabel() {
             return 'Разрешить HTTP для постеров TMDB · ' + (storage.get('allowHttpPosters') ? 'Да' : 'Нет');
         }
@@ -391,10 +403,20 @@ var tv = (function () {
                     .then(function () { saving = false; state.IsFavorite = !state.IsFavorite; fav.textContent = favorite(); },
                         function () { saving = false; fav.textContent = 'Повторить изменение избранного'; });
             });
+            function watchedLabel() { return state.Played ? 'Отметить непросмотренным' : 'Отметить просмотренным'; }
+            if (item.Type !== 'Series') {
+                var watched = btn(watchedLabel(), function () {
+                    if (saving) return;
+                    saving = true;
+                    api('/UserPlayedItems/' + item.Id + '?userId=' + session.id, null, state.Played ? 'DELETE' : 'POST')
+                        .then(function () { saving = false; reload(); },
+                            function () { saving = false; watched.textContent = 'Повторить изменение статуса'; });
+                });
+            }
             node('p', item.Overview);
         }, failed(key, reload));
     }
 
-    return { connect: connect, api: api, url: url, details: details, settings: settings,
+    return { connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
         credentials: function () { return session; } };
 }());
