@@ -161,3 +161,22 @@ discover.on("cancel", function (message) {
 		interval = undefined;
 	}
 });
+
+// A private build can include a public CA and two fixed host names.
+// No trust settings are changed outside this service.
+var transport = service.register('transport');
+var profilePath = __dirname + '/local-profile.json';
+var fs = require('fs');
+var bridge, endpoints, waiting = [];
+transport.on('request', function (message) {
+    if (!fs.existsSync(profilePath)) return message.respond({returnValue:true, configured:false});
+    function respond(value) {
+        message.respond({returnValue:true, configured:true, subscribed:!!message.isSubscription, endpoints:value});
+    }
+    if (endpoints) return respond(endpoints);
+    waiting.push(respond);
+    if (!bridge) bridge = require('./transport')(JSON.parse(fs.readFileSync(profilePath, 'utf8')), function (value) {
+        endpoints = value;
+        waiting.splice(0).forEach(function (callback) { callback(value); });
+    });
+});

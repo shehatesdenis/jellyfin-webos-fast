@@ -160,7 +160,9 @@ function navigationInit() {
     }
 }
 
-function Init() {
+function Init() { transport.init(initServer); }
+
+function initServer() {
     appInfo.deviceId = getDeviceId();
 
     webOS.fetchAppInfo(function (info) {
@@ -176,7 +178,7 @@ function Init() {
     if (storage.exists('connected_servers')) {
         connected_servers = storage.get('connected_servers')
         var first_server = connected_servers[Object.keys(connected_servers)[0]]
-        document.querySelector('#baseurl').value = first_server.baseurl;
+        document.querySelector('#baseurl').value = transport.canonical(first_server.baseurl, first_server.id);
         document.querySelector('#auto_connect').checked = first_server.auto_connect;
         var navigation = window.performance && window.performance.navigation;
         var returning = navigation && navigation.type === navigation.TYPE_BACK_FORWARD;
@@ -254,7 +256,7 @@ function hideConnecting() {
     navigationInit();
 }
 function getServerInfo(baseurl, auto_connect) {
-    curr_req = ajax.request(normalizeUrl(baseurl + "/System/Info/Public"), {
+    curr_req = ajax.request(transport.resolve(normalizeUrl(baseurl + "/System/Info/Public")), {
         method: "GET",
         success: function (data) {
             handleSuccessServerInfo(data, baseurl, auto_connect);
@@ -304,6 +306,8 @@ function handleSuccessServerInfo(data, baseurl, auto_connect) {
         }
     }
 
+    var old = connected_servers[data.Id];
+    var previous = old && transport.canonical(old.baseurl, data.Id) === baseurl ? old.baseurl : baseurl;
     connected_servers = lruStrategy(connected_servers,4, { 'baseurl': baseurl, 'auto_connect': auto_connect, 'id': data.Id, 'Name':data.ServerName })
 
     storage.set('connected_servers', connected_servers);
@@ -311,7 +315,7 @@ function handleSuccessServerInfo(data, baseurl, auto_connect) {
     stopDiscovery();
     hideConnecting();
     document.querySelector(".container").style.display = "none";
-    tv.connect(baseurl, data.Id);
+    tv.connect(previous, data.Id);
     return true;
 }
 

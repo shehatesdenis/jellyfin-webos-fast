@@ -45,6 +45,6 @@ Based on [jellyfin/jellyfin-webos at 407a130](https://github.com/jellyfin/jellyf
 
 ## Authentik sign-in
 
-Choose **Войти через Authentik** at login or in the profile. This uses the [Jellyfin SSO plugin](https://github.com/9p4/jellyfin-plugin-sso) with an OIDC provider named Authentik and Jellyfin Quick Connect. If the TV uses HTTP, enter the HTTPS address of the same Jellyfin server as seen by your phone. The registered callback must match the server address, base path and provider name.
+A configured private build offers **Войти через Authentik** independently of Quick Connect. Scan the locally generated QR, sign in with Authentik on your phone and approve the TV. No code entry is required. This needs the [pairing service and a device profile](pairing/README.md). The regular Quick Connect and password options remain available.
 
-Scan the QR code, sign in through Authentik on your phone, then approve the TV code in Jellyfin Quick Connect. The QR contains only the SSO start URL. An existing Jellyfin session can also authorize Quick Connect. This feature does not enforce a fresh OIDC login. The [bundled QR generator](frontend/vendor/qrcode.LICENSE.txt) runs locally and is loaded only on demand.
+The webOS service uses your public CA certificate only for the configured Jellyfin and pairing hosts. It does not modify the TV trust store. The optional full Jellyfin Web view still depends on system browser trust. See the [QR generator license](frontend/vendor/qrcode.LICENSE.txt).

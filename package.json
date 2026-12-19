@@ -1,6 +1,6 @@
 {
   "name": "org.jellyfin.webos.fast",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Jellyfin WebOS client",
   "scripts": {
     "check": "ares-package --check",

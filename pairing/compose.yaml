@@ -1,0 +1,21 @@
+services:
+  pairing:
+    image: python:3.13-alpine
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 96m
+    command: ["python", "-B", "/app/server.py"]
+    volumes:
+      - ./server.py:/app/server.py:ro
+    env_file: .env
+    networks:
+      proxy:
+        aliases: [jellyfin-fast-pairing]
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK}

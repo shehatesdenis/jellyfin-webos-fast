@@ -1,0 +1,16 @@
+# Optional Authentik pairing
+
+This component integrates with Jellyfin SSO Authentication (provider name `Authentik`) using its OIDC start, redirect and Auth endpoints. It requires its own HTTPS hostname, a reverse proxy and a configured private build. It does not use Quick Connect. The ordinary Jellyfin client and normal web login can stay in place.
+
+## Server
+
+1. Use a dedicated hostname with a valid certificate and DNS accessible to the TV and phone. Add one strict redirect URI to the existing Authentik provider, for example `https://tv-login.example.org/sso/OID/redirect/Authentik`. Keep existing callbacks.
+2. In this directory create a local `.env` with `PAIR_HOST` and `AUTH_HOST` (hostnames only), `JELLYFIN_BACKEND` (host:port on a trusted isolated network), `JELLYFIN_ID` (server ID), and `PROXY_NETWORK` (external Docker network shared with the reverse proxy). The Jellyfin backend must trust the pairing service as a proxy so that the generated redirect uses the correct HTTPS scheme and hostname.
+3. Run `docker compose up -d`. Terminate HTTPS at the reverse proxy. Forward the dedicated virtual host to `http://jellyfin-fast-pairing:8080`. Preserve the original Host and Origin. Disable request logging for the callback and rate-limit new pairings. Keep the service internal. Traffic between proxy, pairing service and Jellyfin uses HTTP on the private network.
+4. Use a single instance. Tickets live in memory for up to five minutes. Restarting invalidates them. No database or Authentik client secret is needed by the pairing service. It handles Jellyfin session responses, so protect it as part of your authentication infrastructure.
+
+## Private IPK
+
+Copy the frontend and services into a separate private build directory. In that copy create `services/local-profile.json` with fields `server` (lowercase Jellyfin ID without hyphens), `jellyfinHost`, `pairHost` (hostnames only) and `ca` (public PEM CA certificate as a JSON string). Use HTTPS on port 443 at both hosts with Jellyfin at the root path. Never include a private key. The certificate is used by the app's local webOS service, which binds to loopback only. Phone trust is independent.
+
+Package from the private directory with `ares-package --no-minify --outdir build services frontend`. Keep that IPK private. The public build must contain no local profile. Verify the TLS chain, QR sign-in and regular login before distribution. The client relies on the plugin's current callback format. Re-test after plugin upgrades.

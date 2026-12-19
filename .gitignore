@@ -39,3 +39,5 @@ yarn.lock
 *.log
 .DS_Store
 .playwright/
+__pycache__/
+services/local-profile.json
