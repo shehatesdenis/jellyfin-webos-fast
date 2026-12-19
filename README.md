@@ -1,12 +1,31 @@
-# Jellyfin Fast for webOS
+<div align="center">
 
-[Download the latest IPK](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/latest) · [Инструкция на русском](FAST.md)
+<img src="frontend/assets/icon-transparent130.png" width="82" alt="Jellyfin Fast">
 
-An unofficial Jellyfin client for LG webOS with a **Russian-language interface**. It runs its own remote-controlled catalogue and player. Jellyfin Web loads only when you choose it in the profile menu. The separate app ID `org.jellyfin.webos.fast` lets you keep the original Jellyfin app installed.
+# Jellyfin Fast
+
+**A lightweight Jellyfin client for LG webOS**<br>
+Browse with a remote, play directly and find new titles through Seerr.
+
+[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v1.2.5/org.jellyfin.webos.fast_1.2.5_all.ipk) · [Android TV](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/android-tv) · [Русская инструкция](FAST.md) · [Authentik setup](pairing/README.md)
+
+</div>
+
+![Library with remote focus on a title](docs/screens/library.jpg)
+
+| Resume a movie and choose tracks | Request a title through Seerr |
+| --- | --- |
+| ![Movie details](docs/screens/details.jpg) | ![Seerr request](docs/screens/seerr.jpg) |
+
+<sub>Actual client screens rendered with fictional titles and original demo artwork. The interface is in Russian.</sub>
+
+## Why Fast?
+
+The catalogue and player run locally. Only twelve cards are on screen, and a single focus outline moves between them. Jellyfin Web loads only when you choose it in the profile. The independent app ID `org.jellyfin.webos.fast` lets you keep the original Jellyfin client installed.
 
 ## Install on your TV or projector
 
-1. Download the file ending in `_all.ipk` from [Releases](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/latest). The source archives are for developers.
+1. Download the file ending in `_all.ipk` from [the webOS release](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/tag/v1.2.5). The source archives are for developers.
 2. On a stock device, follow [LG’s Developer Mode guide](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app). Pair your device with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) and install the downloaded IPK. If you already manage a rooted device, use your existing IPK installer.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
@@ -23,7 +42,7 @@ The server address starts blank. The app stores the session token locally on the
 
 ## Compatibility and privacy
 
-The development build was tested on an LG HF65LSR running webOS 4.1 with Chromium 53. Live checks covered Quick Connect, Seerr search and direct MKV playback. Device support varies. Server transcoding, burned-in subtitles, audio output and real Seerr request submission still need further hardware testing. This is a subset of Jellyfin Enhanced features.
+The development build was tested on an LG HF65LSR running webOS 4.1 with Chromium 53. Live checks covered Quick Connect, direct Authentik sign-in with a private CA, Seerr search and direct MKV playback. Device support varies. Server transcoding, burned-in subtitles, audio output and real Seerr request submission still need further hardware testing. This is a subset of Jellyfin Enhanced features.
 
 Seerr posters load from TMDB. Older devices can optionally allow an insecure HTTP fallback for public artwork in **Профиль**. It is off by default. Jellyfin credentials are never sent to TMDB.
 
@@ -36,6 +55,8 @@ npm ci
 npm run package
 npm run manifest
 ```
+
+To regenerate the demo screens, install Playwright and Google Chrome, then run `node tests/screens.cjs`.
 
 The IPK and webOS Homebrew manifest appear in `build/`. See [FAST.md](FAST.md) for the local Playwright smoke test and its FFmpeg fixture.
 
