@@ -79,3 +79,4 @@
     position: absolute; bottom: 4vh; left: 5vw; padding: 1vw 1.5vw; background: rgba(8,15,28,.94);
 }
 #cinema button { width: auto; bottom: 16vh; background: #14668a; }
+#screen .ssoLink { color: #85dfff; font-size: 1.35vw; word-break: break-all; }

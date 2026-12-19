@@ -5,13 +5,13 @@ var tv = (function () {
     function url(path) { return base + path; }
 
     function api(path, data, method) {
-        var current = session;
+        var current = path.indexOf('/QuickConnect/') === 0 || path === '/Users/AuthenticateWithQuickConnect' ? null : session;
         var req = new XMLHttpRequest();
         var promise = new Promise(function (resolve, reject) {
             req.open(method || (data ? 'POST' : 'GET'), url(path));
             req.timeout = 20000;
             var auth = 'MediaBrowser Client="Jellyfin Fast", Device="LG webOS", DeviceId="' +
-                appInfo.deviceId + '", Version="1.2.3"';
+                appInfo.deviceId + '", Version="1.2.4"';
             if (current) auth += ', Token="' + current.AccessToken + '"';
             req.setRequestHeader('Authorization', auth);
             if (data) req.setRequestHeader('Content-Type', 'application/json');
@@ -107,6 +107,10 @@ var tv = (function () {
     }
 
     function enter(result) {
+        if (session && session.AccessToken !== result.AccessToken) {
+            api('/Sessions/Logout', null, 'POST').catch(function () {});
+            fastMenu.stop();
+        }
         session = { AccessToken: result.AccessToken, id: result.User.Id, name: result.User.Name };
         storage.set(storageKey, session);
         close();
@@ -116,7 +120,8 @@ var tv = (function () {
     function login(error) {
         var key = screen('Вход в Jellyfin', servers);
         var note = node('p', error || base);
-        btn('Быстрое подключение', quick);
+        btn('Войти через Authentik', function () { authentik(function () { login(); }); });
+        btn('Быстрое подключение', function () { quick(); });
         var name = control('input');
         name.placeholder = 'Имя пользователя';
         var pw = control('input');
@@ -138,14 +143,89 @@ var tv = (function () {
         btn('Сменить сервер', servers);
     }
 
-    function quick() {
-        var key = screen('Быстрое подключение', function () { login(); });
+    // The phone handles OIDC and MFA. The TV only receives a Jellyfin session.
+    function authentik(previous) {
+        var key = screen('Вход через Authentik', previous);
+        var note = node('p', 'Проверка провайдера Jellyfin SSO…');
+        btn('Назад', back);
+        api('/SSO/OID/GetNames').then(function (names) {
+            if (key !== revision) return;
+            var provider = Array.isArray(names) && names.filter(function (name) {
+                return typeof name === 'string' && name.toLowerCase() === 'authentik';
+            })[0];
+            if (!provider) return unavailable();
+            var setting = 'oidc-url:' + storageKey;
+            var saved = storage.get(setting);
+            function configure() {
+                screen('Адрес Jellyfin для входа', previous);
+                node('p', 'Укажите HTTPS-адрес Jellyfin, который открывается на телефоне и настроен в Authentik. Не вводите адрес самого Authentik.');
+                var field = control('input');
+                field.type = 'url';
+                field.placeholder = 'https://jellyfin.example.org';
+                field.value = saved || (/^https:/.test(base) ? base : '');
+                var error = node('p');
+                btn('Показать QR-код', function () {
+                    var value = field.value.trim().replace(/\/+$/, '');
+                    if (!validURL(value) || !/^https:\/\//i.test(value) || value.length > 500) {
+                        error.textContent = 'Нужен HTTPS-адрес без логина, пароля и параметров';
+                        return;
+                    }
+                    saved = new URL(value).href.replace(/\/+$/, '');
+                    storage.set(setting, saved);
+                    start(saved);
+                });
+                btn('Отмена', back);
+            }
+            function start(address) {
+                if (!address || !validURL(address) || !/^https:\/\//i.test(address)) return configure();
+                quick({ link: address + '/sso/OID/start/' + encodeURIComponent(provider),
+                    edit: configure, previous: previous });
+            }
+            start(saved || base);
+        }, unavailable);
+        function unavailable() {
+            if (revision === key) note.textContent = 'Jellyfin не сообщил о провайдере Authentik. Проверьте плагин SSO и имя провайдера.';
+        }
+    }
+
+    function showQr(link, key) {
+        function draw() {
+            if (key !== revision || typeof qrcode !== 'function') return;
+            var qr = qrcode(0, 'M');
+            qr.addData(link);
+            qr.make();
+            var image = node('img');
+            image.alt = 'Вход на телефоне';
+            image.src = qr.createDataURL(8, 32);
+        }
+        if (typeof qrcode === 'function') return draw();
+        var script = document.createElement('script');
+        script.onload = draw;
+        script.src = 'vendor/qrcode.js';
+        document.head.appendChild(script);
+    }
+
+    function quick(oidc) {
+        var key = screen(oidc ? 'Вход через Authentik' : 'Быстрое подключение',
+            oidc ? oidc.previous : function () { login(); });
+        if (oidc) {
+            node('p', '1. Откройте QR-код на телефоне в сети сервера и войдите через Authentik.');
+            node('p', oidc.link).className = 'ssoLink';
+            node('p', '2. В Jellyfin на телефоне откройте профиль → Быстрое подключение и подтвердите код.');
+            showQr(oidc.link, key);
+        } else node('p', 'В открытом Jellyfin на телефоне выберите «Быстрое подключение» и введите код.');
         var code = node('h2', 'Получение кода…');
-        node('p', 'В открытом Jellyfin на телефоне выберите «Быстрое подключение» и введите код.');
         btn('Отмена', back);
-        function fail() { if (key === revision) login('Быстрое подключение недоступно или код истёк'); }
+        if (oidc) btn('Изменить адрес Jellyfin', oidc.edit);
+        function fail() {
+            if (key !== revision) return;
+            code.textContent = '';
+            node('p', 'Код истёк или Quick Connect недоступен. Проверьте подключение и настройки Jellyfin.');
+            btn('Повторить', function () { quick(oidc); }).focus();
+        }
         api('/QuickConnect/Initiate', null, 'POST').then(function (data) {
             if (key !== revision) return;
+            if (!data || !data.Code || !data.Secret) return fail();
             code.textContent = data.Code;
             var tries = 0;
             function check() {
@@ -183,6 +263,7 @@ var tv = (function () {
         screen(session.name);
         node('p', base);
         btn('К каталогу', close);
+        btn('Войти через Authentik', function () { authentik(settings); });
         btn('Jellyfin Web · полный интерфейс', function () {
             close();
             fastMenu.stop();

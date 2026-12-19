@@ -42,3 +42,9 @@ The IPK and webOS Homebrew manifest appear in `build/`. See [FAST.md](FAST.md) f
 ## Attribution
 
 Based on [jellyfin/jellyfin-webos at 407a130](https://github.com/jellyfin/jellyfin-webos/tree/407a1307bf6bf19041674ea7ee1fbbc2fb33577c). This independent community project is distributed under [MPL 2.0](LICENSE). See [contributors](CONTRIBUTORS.md), the [bundled webOS library license](frontend/webOSTVjs-1.2.11/LICENSE-2.0.txt) and [Jellyfin UX](https://github.com/jellyfin/jellyfin-ux) for original artwork and attribution.
+
+## Authentik sign-in
+
+Choose **Войти через Authentik** at login or in the profile. This uses the [Jellyfin SSO plugin](https://github.com/9p4/jellyfin-plugin-sso) with an OIDC provider named Authentik and Jellyfin Quick Connect. If the TV uses HTTP, enter the HTTPS address of the same Jellyfin server as seen by your phone. The registered callback must match the server address, base path and provider name.
+
+Scan the QR code, sign in through Authentik on your phone, then approve the TV code in Jellyfin Quick Connect. The QR contains only the SSO start URL. An existing Jellyfin session can also authorize Quick Connect. This feature does not enforce a fresh OIDC login. The [bundled QR generator](frontend/vendor/qrcode.LICENSE.txt) runs locally and is loaded only on demand.
