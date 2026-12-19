@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: MPL-2.0
+package org.jellyfin.fasttv;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.*;
+import android.view.*;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.*;
+import android.widget.*;
+import androidx.media3.common.*;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.PlayerView;
+import androidx.webkit.WebViewAssetLoader;
+import org.json.JSONObject;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.*;
+
+public final class MainActivity extends Activity {
+    private final ExecutorService io = Executors.newFixedThreadPool(3);
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private FrameLayout root;
+    private WebView catalogue, fullWeb;
+    private PlayerView surface;
+    private TextView bar, skip;
+    private ExoPlayer player;
+    private int ticket;
+    private String profile;
+    private boolean foreground;
+    private final Runnable hide = () -> bar.setVisibility(View.GONE);
+    private final Runnable tick = new Runnable() {
+        public void run() {
+            if (player == null) return;
+            if (player.isPlaying()) report("timeupdate");
+            ui.postDelayed(this, 500);
+        }
+    };
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        root = new FrameLayout(this);
+        setContentView(root);
+        catalogue = browser();
+        catalogue.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        catalogue.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return assets.shouldInterceptRequest(r.getUrl());
+            }
+        });
+        try (InputStream in = getResources().openRawResource(R.raw.profile)) {
+            profile = read(in);
+        } catch (IOException e) { throw new IllegalStateException(e); }
+        catalogue.addJavascriptInterface(new Bridge(), "FastTV");
+        surface = new PlayerView(this);
+        surface.setUseController(false);
+        surface.setVisibility(View.GONE);
+        root.addView(surface);
+        bar = label(Gravity.BOTTOM);
+        skip = label(Gravity.TOP);
+        skip.setText("Пропустить заставку ↑");
+        catalogue.requestFocus();
+        catalogue.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    private WebView browser() {
+        WebView v = new WebView(this);
+        v.setBackgroundColor(Color.BLACK);
+        WebSettings settings = v.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        root.addView(v);
+        return v;
+    }
+
+    private TextView label(int gravity) {
+        TextView t = new TextView(this);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(19);
+        t.setGravity(Gravity.CENTER);
+        t.setBackgroundColor(0xbb000000);
+        t.setPadding(20, 20, 20, 20);
+        t.setVisibility(View.GONE);
+        root.addView(t, new FrameLayout.LayoutParams(-1, -2, gravity));
+        return t;
+    }
+
+    private void js(String script) {
+        if (!isDestroyed()) catalogue.evaluateJavascript(script, null);
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (fullWeb != null) return super.dispatchKeyEvent(e);
+        int code = switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> 461;
+            case KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> 13;
+            case KeyEvent.KEYCODE_DPAD_LEFT -> 37;
+            case KeyEvent.KEYCODE_DPAD_UP -> 38;
+            case KeyEvent.KEYCODE_DPAD_RIGHT -> 39;
+            case KeyEvent.KEYCODE_DPAD_DOWN -> 40;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> 179;
+            case KeyEvent.KEYCODE_MEDIA_PLAY -> 415;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE -> 19;
+            case KeyEvent.KEYCODE_MEDIA_STOP -> 413;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> 417;
+            case KeyEvent.KEYCODE_MEDIA_REWIND -> 412;
+            case KeyEvent.KEYCODE_PROG_RED -> 403;
+            case KeyEvent.KEYCODE_PROG_GREEN -> 404;
+            default -> 0;
+        };
+        if (code == 0) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN)
+            js("window.androidKey && androidKey(" + code + "," + (e.getRepeatCount() > 0) + ")");
+        return true;
+    }
+
+    @Override public void onBackPressed() {
+        if (fullWeb == null) { js("androidKey(461,false)"); return; }
+        if (fullWeb.canGoBack()) { fullWeb.goBack(); return; }
+        root.removeView(fullWeb);
+        fullWeb.destroy();
+        fullWeb = null;
+        catalogue.requestFocus();
+    }
+
+    private void report(String event) {
+        if (player == null) return;
+        js("window.androidPlayback && androidPlayback(" + ticket + ",'" + event + "',"
+            + player.getCurrentPosition() + "," + Math.max(0, player.getDuration()) + ")");
+    }
+
+    private void release() {
+        ui.removeCallbacks(tick);
+        ui.removeCallbacks(hide);
+        surface.setKeepScreenOn(false);
+        surface.setPlayer(null);
+        if (player != null) player.release();
+        player = null;
+        surface.setVisibility(View.GONE);
+        hide.run();
+        skip.setVisibility(View.GONE);
+    }
+
+    private void begin(int id, Uri url, long start) {
+        release();
+        ticket = id;
+        player = new ExoPlayer.Builder(this).build();
+        player.setAudioAttributes(AudioAttributes.DEFAULT, true);
+        surface.setPlayer(player);
+        surface.setVisibility(View.VISIBLE);
+        player.addListener(new Player.Listener() {
+            @Override public void onIsPlayingChanged(boolean active) {
+                surface.setKeepScreenOn(active);
+                if (active) report("playing");
+            }
+            @Override public void onPlayWhenReadyChanged(boolean ready, int reason) {
+                if (!ready) report("pause");
+            }
+            @Override public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_ENDED) report("ended");
+            }
+            @Override public void onPositionDiscontinuity(Player.PositionInfo before, Player.PositionInfo after, int reason) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) report("seeked");
+            }
+            @Override public void onPlayerError(PlaybackException error) { report("error"); }
+        });
+        player.setMediaItem(MediaItem.fromUri(url), start);
+        player.prepare();
+        if (foreground) player.play();
+        ui.post(tick);
+    }
+
+    private static boolean http(Uri u) {
+        return ("https".equals(u.getScheme()) || "http".equals(u.getScheme())) && u.getHost() != null;
+    }
+
+    private static String read(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        for (int n; (n = in.read(buffer)) != -1;) {
+            if (out.size() + n > 262144) throw new IOException();
+            out.write(buffer, 0, n);
+        }
+        return out.toString("UTF-8");
+    }
+
+    private final class Bridge {
+        @JavascriptInterface public String profile() { return profile; }
+        @JavascriptInterface public String version() { return getString(R.string.fast_version); }
+        @JavascriptInterface public void exit() { ui.post(MainActivity.this::finish); }
+        @JavascriptInterface public void keyboard() {
+            ui.post(() -> getSystemService(InputMethodManager.class).showSoftInput(catalogue, 0));
+        }
+        @JavascriptInterface public void web(String url) {
+            if (!http(Uri.parse(url))) return;
+            ui.post(() -> {
+                if (fullWeb != null) return;
+                fullWeb = browser(); // Never expose the local bridge to a server page.
+                fullWeb.setWebViewClient(new WebViewClient());
+                fullWeb.requestFocus();
+                fullWeb.loadUrl(url);
+            });
+        }
+        @JavascriptInterface public void play(int id, String url, long start) {
+            Uri uri = Uri.parse(url);
+            if (http(uri)) ui.post(() -> begin(id, uri, start));
+        }
+        @JavascriptInterface public void pause(int id, boolean pause) {
+            ui.post(() -> { if (id == ticket && player != null) player.setPlayWhenReady(!pause && foreground); });
+        }
+        @JavascriptInterface public void seek(int id, long pos) {
+            ui.post(() -> { if (id == ticket && player != null) player.seekTo(pos); });
+        }
+        @JavascriptInterface public void stop(int id) { ui.post(() -> { if (id == ticket) release(); }); }
+        @JavascriptInterface public void caption(String text, boolean paused) {
+            ui.post(() -> {
+                if (player == null) return;
+                bar.setText(text);
+                bar.setVisibility(View.VISIBLE);
+                ui.removeCallbacks(hide);
+                if (!paused) ui.postDelayed(hide, 3000);
+            });
+        }
+        @JavascriptInterface public void intro(boolean show) {
+            ui.post(() -> skip.setVisibility(show && player != null ? View.VISIBLE : View.GONE));
+        }
+        @JavascriptInterface public void pair(int id, String action, String body) {
+            io.execute(() -> {
+                HttpURLConnection c = null;
+                String response = "null";
+                try {
+                    if (!action.matches("new|poll|cancel")) throw new IOException();
+                    String origin = new JSONObject(profile).getString("pairing");
+                    c = (HttpURLConnection) new URL(origin + "/v1/" + action).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(5000);
+                    c.setReadTimeout(15000);
+                    c.setRequestMethod("POST");
+                    c.setRequestProperty("Content-Type", "application/json");
+                    c.setDoOutput(true);
+                    try (OutputStream out = c.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
+                    if (c.getResponseCode() == 200) {
+                        try (InputStream in = c.getInputStream()) { response = new JSONObject(read(in)).toString(); }
+                    }
+                } catch (Exception ignored) {
+                    // The catalogue presents a retry action. Never log pairing data.
+                } finally { if (c != null) c.disconnect(); }
+                String result = "androidReply(" + id + "," + response + ")";
+                ui.post(() -> js(result));
+            });
+        }
+        @JavascriptInterface public void discover() {
+            io.execute(() -> {
+                try (DatagramSocket socket = new DatagramSocket()) {
+                    socket.setBroadcast(true);
+                    socket.setSoTimeout(1800);
+                    byte[] query = "who is JellyfinServer?".getBytes(StandardCharsets.UTF_8);
+                    socket.send(new DatagramPacket(query, query.length, InetAddress.getByName("255.255.255.255"), 7359));
+                    long end = SystemClock.elapsedRealtime() + 3000;
+                    while (SystemClock.elapsedRealtime() < end) {
+                        DatagramPacket packet = new DatagramPacket(new byte[4096], 4096);
+                        socket.receive(packet);
+                        try {
+                            JSONObject s = new JSONObject(new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8));
+                            if (!http(Uri.parse(s.getString("Address"))) || !s.has("Id")) continue;
+                            String value = s.toString();
+                            ui.post(() -> js("androidServer(" + value + ")"));
+                        } catch (org.json.JSONException ignored) { }
+                    }
+                } catch (IOException ignored) { /* Manual entry stays available. */ }
+            });
+        }
+    }
+
+    @Override protected void onResume() { super.onResume(); foreground = true; }
+    @Override protected void onPause() {
+        foreground = false;
+        if (player != null) player.pause();
+        super.onPause();
+    }
+    @Override protected void onDestroy() {
+        io.shutdownNow();
+        release();
+        if (fullWeb != null) fullWeb.destroy();
+        catalogue.destroy();
+        super.onDestroy();
+    }
+}

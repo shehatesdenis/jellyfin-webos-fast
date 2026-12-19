@@ -68,7 +68,7 @@ class Pairing(BaseHTTPRequestHandler):
 body{background:#0b1220;color:#e9f2ff;font:18px/1.5 system-ui;margin:12vh auto;padding:24px;max-width:440px}
 strong{color:#7ee6fa}h1{font-size:29px;line-height:1.2}
 button{color:#081427;background:#91edff;border:0;border-radius:12px;padding:17px;width:100%%;font:inherit;font-weight:bold}
-</style><strong>Jellyfin Fast · LG webOS</strong><h1>%s</h1>%s</html>""" % (nonce, title, content.replace('@NONCE@', nonce))
+</style><strong>Jellyfin Fast</strong><h1>%s</h1>%s</html>""" % (nonce, title, content.replace('@NONCE@', nonce))
         self.reply(status, html, 'text/html', Content_Security_Policy=(
             "default-src 'none'; script-src 'nonce-%s'; style-src 'nonce-%s'; "
             "frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://%s" % (nonce, nonce, ISSUER)))
@@ -94,9 +94,9 @@ if (/^[A-Za-z0-9_-]{43}$/.test(id)) {
                 _, session = self.browser_session()
                 if session['phase'] != 'confirm':
                     return self.fail()
-                return self.page('Подключить LG webOS?', '<p>Подтвердите вход в Jellyfin Fast только на своём телевизоре.</p>'
+                return self.page('Подключить телевизор?', '<p>Подтвердите вход в Jellyfin Fast только на своём телевизоре.</p>'
                     '<form action="/approve" method="post"><input type="hidden" name="csrf" value="' +
-                    session['csrf'] + '"><button>Подключить проектор</button></form>')
+                    session['csrf'] + '"><button>Подключить устройство</button></form>')
             except Exception:
                 return self.fail()
         if url.path != CALLBACK:
@@ -172,7 +172,7 @@ if (/^[A-Za-z0-9_-]{43}$/.test(id)) {
                     return self.reply(200, {'pending': True})
                 del sessions[data['ticket']]
             status, _, result = jellyfin('/sso/OID/Auth/Authentik', {
-                'DeviceID': session['device'], 'DeviceName': 'LG webOS', 'AppName': 'Jellyfin Fast',
+                'DeviceID': session['device'], 'DeviceName': 'Android TV' if session['device'].startswith('android-') else 'LG webOS', 'AppName': 'Jellyfin Fast',
                 'AppVersion': '1.2.5', 'Data': session['state']})
             if status != 200:
                 return self.reply(502, {})

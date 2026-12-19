@@ -136,6 +136,7 @@ function handleCheckbox(elem, evt) {
 
 // Similar to jellyfin-web
 function generateDeviceId() {
+    if (window.FastTV) return "android-" + Array.from(window.crypto.getRandomValues(new Uint32Array(4))).join("-");
     return btoa([navigator.userAgent, new Date().getTime()].join('|')).replace(/=/g, '1');
 }
 

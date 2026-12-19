@@ -41,3 +41,15 @@ yarn.lock
 .playwright/
 __pycache__/
 services/local-profile.json
+.gradle/
+.idea/
+local.properties
+*.apk
+*.keystore
+*.jks
+*.aab
+*.apks
+*.der
+*.crt
+*.cer
+android/local-profile.json

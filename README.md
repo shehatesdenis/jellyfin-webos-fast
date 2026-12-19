@@ -2,12 +2,12 @@
 
 <img src="frontend/assets/icon-transparent130.png" width="82" alt="Jellyfin Fast">
 
-# Jellyfin Fast
+# Jellyfin Fast · Android TV
 
-**A lightweight Jellyfin client for LG webOS**<br>
+**A lightweight Jellyfin client for Android TV and Google TV**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v1.2.5/org.jellyfin.webos.fast_1.2.5_all.ipk) · [Android TV](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/android-tv) · [Русская инструкция](FAST.md) · [Authentik setup](pairing/README.md)
+[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.2.5/Jellyfin-Fast-Android-TV-1.2.5.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
 
 </div>
 
@@ -21,12 +21,12 @@ Browse with a remote, play directly and find new titles through Seerr.
 
 ## Why Fast?
 
-The catalogue and player run locally. Only twelve cards are on screen, and a single focus outline moves between them. Jellyfin Web loads only when you choose it in the profile. The independent app ID `org.jellyfin.webos.fast` lets you keep the original Jellyfin client installed.
+The same local catalogue powers the webOS and Android TV editions. It keeps twelve cards on screen and moves a single focus outline. Android handles remote buttons, discovery and video playback through Media3 ExoPlayer. Jellyfin Web opens separately, without access to the app’s native bridge.
 
-## Install on your TV or projector
+## Install on Android TV
 
-1. Download the file ending in `_all.ipk` from [the webOS release](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/tag/v1.2.5). The source archives are for developers.
-2. On a stock device, follow [LG’s Developer Mode guide](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app). Pair your device with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) and install the downloaded IPK. If you already manage a rooted device, use your existing IPK installer.
+1. Download the signed APK above. This preview targets TVs running Android 7.0 or later with an up-to-date Android System WebView. The package ID is `org.jellyfin.fasttv`.
+2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.2.5.apk`.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
 
@@ -42,23 +42,29 @@ The server address starts blank. The app stores the session token locally on the
 
 ## Compatibility and privacy
 
-The development build was tested on an LG HF65LSR running webOS 4.1 with Chromium 53. Live checks covered Quick Connect, direct Authentik sign-in with a private CA, Seerr search and direct MKV playback. Device support varies. Server transcoding, burned-in subtitles, audio output and real Seerr request submission still need further hardware testing. This is a subset of Jellyfin Enhanced features.
+Tested on the Android TV 14 emulator with a local test server. Checks covered Quick Connect, navigation, the Seerr trending view, direct H.264 playback, pause, seek, resume and playback reports. A private build reached the Authentik QR screen over HTTPS using an app-specific CA. Phone approval, physical remotes, audio output, transcoding, subtitle rendering and real Seerr requests still need testing on Android TV.
+
+The catalogue uses Android System WebView. If a reverse proxy restricts CORS, allow the origin `https://appassets.androidplatform.net` for the Jellyfin API, including preflight requests with Authorization and Content-Type. Only connect to trusted servers. Use HTTPS for credentials and media.
 
 Seerr posters load from TMDB. Older devices can optionally allow an insecure HTTP fallback for public artwork in **Профиль**. It is off by default. Jellyfin credentials are never sent to TMDB.
 
 ## Build
 
-With Node.js and npm installed, run
+Use JDK 17 and Android SDK 35. Set `ANDROID_HOME` to the SDK directory, then run
 
 ```sh
-npm ci
-npm run package
-npm run manifest
+cd android
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-To regenerate the demo screens, install Playwright and Google Chrome, then run `node tests/screens.cjs`.
+Debug builds have a different signature. Switching between debug and release requires uninstalling the previous app and removes its saved session.
 
-The IPK and webOS Homebrew manifest appear in `build/`. See [FAST.md](FAST.md) for the local Playwright smoke test and its FFmpeg fixture.
+### Test without a Jellyfin account
+
+Create `build/test.mp4` using the FFmpeg command in [FAST.md](FAST.md). Run `node tests/android-fixture.cjs` from the repository root and `adb reverse tcp:18096 tcp:18096` in another terminal. Enter `http://127.0.0.1:18096` on the emulator, select Quick Connect and open the first film. The fixture automatically approves a fictional account and reports playback events. Stop it and remove the mapping with `adb reverse --remove tcp:18096` after testing.
+
+To regenerate the demo screens, install Playwright and Google Chrome, then run `node tests/screens.cjs`.
 
 ## Attribution
 
@@ -68,4 +74,4 @@ Based on [jellyfin/jellyfin-webos at 407a130](https://github.com/jellyfin/jellyf
 
 A configured private build offers **Войти через Authentik** independently of Quick Connect. Scan the locally generated QR, sign in with Authentik on your phone and approve the TV. No code entry is required. This needs the [pairing service and a device profile](pairing/README.md). The regular Quick Connect and password options remain available.
 
-The webOS service uses your public CA certificate only for the configured Jellyfin and pairing hosts. It does not modify the TV trust store. The optional full Jellyfin Web view still depends on system browser trust. See the [QR generator license](frontend/vendor/qrcode.LICENSE.txt).
+The public APK contains no local profile. [Build a private APK](pairing/README.md#private-android-tv-apk) to trust your public CA certificate only for the two configured hosts. The device trust store stays unchanged. See the [QR generator license](frontend/vendor/qrcode.LICENSE.txt).

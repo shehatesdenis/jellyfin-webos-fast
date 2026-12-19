@@ -10,7 +10,8 @@ var tv = (function () {
         var promise = new Promise(function (resolve, reject) {
             req.open(method || (data ? 'POST' : 'GET'), url(path));
             req.timeout = 20000;
-            var auth = 'MediaBrowser Client="Jellyfin Fast", Device="LG webOS", DeviceId="' +
+            var device = window.FastTV ? 'Android TV' : 'LG webOS';
+            var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
                 appInfo.deviceId + '", Version="1.2.5"';
             if (current) auth += ', Token="' + current.AccessToken + '"';
             req.setRequestHeader('Authorization', auth);
@@ -164,6 +165,7 @@ var tv = (function () {
             return;
         }
         function send(action, data) {
+            if (window.androidPair) return window.androidPair(action, data);
             return new Promise(function (resolve, reject) {
                 var req = new XMLHttpRequest();
                 req.open('POST', service.local + '/v1/' + action);
@@ -189,7 +191,7 @@ var tv = (function () {
             function cancel() { send('cancel', pair).catch(function () {}); }
             if (key !== revision) return cancel();
             cancelPairing = cancel;
-            label.textContent = 'Отсканируйте QR-код на телефоне. Войдите в Authentik и подтвердите подключение проектора.';
+            label.textContent = 'Отсканируйте QR-код на телефоне. Войдите в Authentik и подтвердите подключение устройства.';
             node('p', service.origin + ' · Ссылка действует 5 минут').className = 'ssoLink';
             showQr(service.origin + '/pair#' + pair.ticket, key);
             function check() {
@@ -284,6 +286,7 @@ var tv = (function () {
         btn('К каталогу', close);
         if (transport.pairing(serverId)) btn('Войти через Authentik', function () { authentik(settings); });
         btn('Jellyfin Web · полный интерфейс', function () {
+            if (window.FastTV) { window.FastTV.web(base + '/web/'); return; }
             close();
             fastMenu.stop();
             document.querySelector('.container').style.display = '';

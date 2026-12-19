@@ -14,3 +14,17 @@ This component integrates with Jellyfin SSO Authentication (provider name `Authe
 Copy the frontend and services into a separate private build directory. In that copy create `services/local-profile.json` with fields `server` (lowercase Jellyfin ID without hyphens), `jellyfinHost`, `pairHost` (hostnames only) and `ca` (public PEM CA certificate as a JSON string). Use HTTPS on port 443 at both hosts with Jellyfin at the root path. Never include a private key. The certificate is used by the app's local webOS service, which binds to loopback only. Phone trust is independent.
 
 Package from the private directory with `ares-package --no-minify --outdir build services frontend`. Keep that IPK private. The public build must contain no local profile. Verify the TLS chain, QR sign-in and regular login before distribution. The client relies on the plugin's current callback format. Re-test after plugin upgrades.
+
+## Private Android TV APK
+
+Configure the server above. Use the same four JSON fields as for the private IPK. Save the file as `android/local-profile.json` (ignored by Git). The profile is only used when explicitly selected.
+
+```sh
+cd android
+./gradlew clean :app:assembleDebug -PprivateProfile=local-profile.json
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Open the configured Jellyfin HTTPS URL on the TV. Select **Войти через Authentik**, scan the QR with a phone that trusts the certificate and confirm your device. Quick Connect and password login remain available separately.
+
+Only the two exact hosts use the supplied CA. Other HTTPS connections use system trust. The private APK contains the hostnames, server ID and public CA certificate. Keep it private. Do not put credentials, private keys or session data in the profile. For a public build run a clean build without the property and verify that the generated profile is null and no CA file is present.

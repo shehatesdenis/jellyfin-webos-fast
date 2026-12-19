@@ -10,7 +10,7 @@ var player = (function () {
 
     function profile(subRequested) {
         return {
-            Name: 'webOS Fast 1080p', MaxStreamingBitrate: 40000000, MaxStaticBitrate: 40000000,
+            Name: window.FastTV ? 'Jellyfin Fast Android TV' : 'webOS Fast 1080p', MaxStreamingBitrate: 40000000, MaxStaticBitrate: 40000000,
             DirectPlayProfiles: [{ Type: 'Video', Container: 'mp4,m4v,mkv,matroska', VideoCodec: 'h264', AudioCodec: 'aac,ac3' }],
             TranscodingProfiles: [{
                 Type: 'Video', Context: 'Streaming', Protocol: 'hls', Container: 'ts',
@@ -42,6 +42,7 @@ var player = (function () {
         skip.hidden = true;
         skip.textContent = 'Пропустить заставку ↑';
         overlay.appendChild(video);
+        if (window.androidVideo) video = window.androidVideo();
         overlay.appendChild(bar);
         overlay.appendChild(skip);
         document.body.appendChild(overlay);
@@ -80,6 +81,7 @@ var player = (function () {
             bar.textContent = (video.paused ? 'Ⅱ  ' : '▶  ') + item.Name + '    ' + time(video.currentTime) +
                 '  /  ' + time(item.RunTimeTicks / 1e7 || video.duration) + '     ◀ 10 с ▶';
             clearTimeout(fade);
+            if (window.FastTV) window.FastTV.caption(bar.textContent, video.paused);
             if (!video.paused) fade = setTimeout(function () { bar.hidden = true; }, 3000);
         }
         function resume() {
@@ -115,7 +117,9 @@ var player = (function () {
         video.ontimeupdate = function () {
             if (!alive || !started || video.seeking) return;
             position = Math.round(video.currentTime * 1e7);
-            skip.hidden = !(intro && position >= intro.StartTicks && position < intro.EndTicks);
+            var hidden = !(intro && position >= intro.StartTicks && position < intro.EndTicks);
+            if (window.FastTV && hidden !== skip.hidden) window.FastTV.intro(!hidden);
+            skip.hidden = hidden;
         };
         video.onplaying = function () {
             clearTimeout(timer);
@@ -150,6 +154,7 @@ var player = (function () {
             if (!path || !/^\/[a-zA-Z]/.test(path)) return finish(true);
             if (!/[?&]api_key=/i.test(path)) path += (path.indexOf('?') < 0 ? '?' : '&') + 'api_key=' + encodeURIComponent(session.AccessToken);
             video.src = tv.url(path);
+            if (window.FastTV && start) video.currentTime = start / 1e7;
             resume();
         }).catch(function () { finish(true); });
     }
