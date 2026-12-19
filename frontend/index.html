@@ -1,0 +1,51 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+
+<!DOCTYPE html>
+<html>
+
+<head>
+	<meta charset="UTF-8" />
+	<title>Jellyfin Fast</title>
+	<link rel="stylesheet" href="css/main.css" type="text/css"/>
+	<script src="webOSTVjs-1.2.11/webOSTV.js" charset="utf-8"></script>
+	<script src="webOSTVjs-1.2.11/webOSTV-dev.js" charset="utf-8"></script>
+	<script src="js/ajax.js" charset="utf-8"></script>
+	<script src="js/storage.js" charset="utf-8"></script>
+	<link rel="stylesheet" href="css/fast.css" />
+	<script src="js/tv.js"></script>
+	<script src="js/player.js"></script>
+	<script src="js/fast.js"></script>
+	<script src="js/index.js"></script>
+</head>
+
+<body onload="Init();">
+	<div class="container">
+		<div id="logo">
+			<img src="assets/banner-dark.png">
+		</div>
+		<div id="serverInfoForm">
+			<p id="error" style="display: none;">&nbsp;</p>
+			<form onsubmit="return false;">
+				<input type="url" id="baseurl" name="baseurl" placeholder="http://jellyfin.local:8096" tabindex="0" />
+				<div class="checkbox-wrapper">
+					<input type="checkbox" id="auto_connect" name="auto_connect"
+						onclick="return handleCheckbox(this, true);"
+						onkeydown="return handleCheckbox(this, event);"
+						tabindex="1" value="1" />
+					<label for="auto_connect">Подключаться при запуске</label>
+				</div>
+				<button id="connect" type="button" onclick="return handleServerSelect();" tabindex="2">Подключиться</button>
+				<ul id="serverlist"></ul>
+			</form>
+		</div>
+		<div id="busy" style="display:none;">
+			<h1>Подключение…</h1>
+			<button id="abort" onclick="abort();">Отмена</button>
+		</div>
+	</div>
+	<iframe id="contentFrame" style="display: none;"></iframe>
+</body>
+
+</html>

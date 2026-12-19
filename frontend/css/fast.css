@@ -1,0 +1,81 @@
+#fast {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    padding: 1vh 2.4vw 0 19vw; background: #0a0e17; color: #f4f7ff;
+    overflow: hidden; font-size: 1.45vw;
+}
+#fast[hidden], #fast [hidden] { display: none; }
+#fast button, #fast input {
+    transition: none; -webkit-transition: none; width: auto; white-space: nowrap;
+    font: inherit; color: inherit; border: 0; padding: .5vw 1vw;
+    margin: 0 .28vw; background: #202a3b; border-radius: .55vw;
+}
+#fast button.current { background: #20394c; color: #88e8ff; }
+#fast :focus { outline: .18vw solid #79e7ff; outline-offset: .12vw; }
+#fast button:focus { background: #92ecff; color: #071623; outline: none; }
+#fast nav {
+    position: absolute; top: 0; left: 0; width: 17vw; height: 100%;
+    background: #101725; padding: 0 1.1vw;
+}
+#fast strong {
+    display: block; font-size: 1.82vw; line-height: 12vh; margin-bottom: 5vh;
+    padding-left: 3.65vw; background: url(../assets/icon-transparent80.png) no-repeat left center;
+    background-size: 3.4vw; white-space: nowrap;
+}
+#fast nav button {
+    display: flex; align-items: center; width: 100%; height: 7.6vh; margin: .8vh 0;
+    font-size: 1.5vw; text-align: left;
+}
+#fast nav button:not(.current):not(:focus) { background: transparent; color: #b6c4da; }
+#fast nav button:last-child { margin-top: 9vh; }
+#fast nav svg { width: 1.68vw; height: 1.68vw; margin-right: .9vw; }
+#fast section, #fast footer { display: flex; align-items: center; }
+#fast section { height: 10vh; padding: 0 .52vw; }
+#fast section b { font-size: 2.05vw; }
+#fast input { width: 33vw; margin-left: 1.5vw; }
+#fast section span { margin-left: auto; color: #9fb3ca; font-size: 1.32vw; }
+#fast article { height: 80vh; display: flex; flex-wrap: wrap; align-content: flex-start; }
+#fast .tile {
+    width: 12vw; height: 38vh; margin: .8vh .54vw 1.2vh; padding: 0 0 .4vh;
+    text-align: left; overflow: hidden; font-size: 1.27vw; background: transparent;
+}
+#fast .tile:focus { background: transparent; color: inherit; outline: none; }
+#focusRing {
+    position: absolute; top: -.5vh; left: -.25vw; width: 12.5vw; height: 39vh;
+    pointer-events: none; border: .22vw solid #80e5ff; border-radius: .65vw;
+    transform: translate3d(-150vw,0,0); will-change: transform;
+}
+#fast .art {
+    display: block; width: 100%; height: 31vh; background: #182232 center center no-repeat;
+    background-size: cover; margin: 0 0 .6vh; border-radius: .55vw;
+}
+#fast .art img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+#fast .tile b, #fast small {
+    display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    padding: 0 .24vw; line-height: 3vh;
+}
+#fast small { color: #a1b3ca; font-size: 1.06vw; line-height: 2.6vh; }
+#fast footer { height: 8vh; justify-content: center; font-size: 1.32vw; }
+#fast aside { position: absolute; left: 15%; top: 17%; width: 70%; padding: 3vw; z-index: 2;
+    background: #182438; border: .15vw solid #77daf4; border-radius: 1vw; }
+#fast p { line-height: 1.4; max-height: 28vh; overflow: hidden; }
+#fast.modal > :not(aside) { pointer-events: none; }
+#screen, #cinema {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #0c1421;
+    color: #eef5ff; font-size: 1.65vw; overflow: auto; padding: 5vh 8vw;
+}
+#screen h1 { font-size: 2.7vw; margin: 0 0 2vh; }
+#screen h2 { font-size: 4vw; letter-spacing: .5vw; color: #6cdfff; }
+#screen img { position: absolute; top: 15vh; right: 8vw; width: 24vw; max-height: 74vh; object-fit: contain; }
+#screen p { line-height: 1.45; color: #b7c8db; max-width: 53vw; margin: 1.5vh 0; }
+#screen button, #screen input {
+    display: block; padding: 1.3vh 1.5vw; width: 51vw; margin: 1.2vh 0; border: 0;
+    border-radius: .55vw; background: #1c2b40; color: inherit; font: inherit; text-align: left;
+    transition: none; -webkit-transition: none;
+}
+#screen :focus { outline: .2vw solid #68e1ff; background: #14668a; }
+#cinema { padding: 0; background: black; overflow: hidden; outline: none; }
+#cinema video { width: 100%; height: 100%; }
+#cinema div, #cinema button {
+    position: absolute; bottom: 4vh; left: 5vw; padding: 1vw 1.5vw; background: rgba(8,15,28,.94);
+}
+#cinema button { width: auto; bottom: 16vh; background: #14668a; }

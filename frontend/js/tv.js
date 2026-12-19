@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: MPL-2.0
+var tv = (function () {
+    'use strict';
+    var base, session, storageKey, panel, controls, back, origin, revision = 0, poll;
+    function url(path) { return base + path; }
+
+    function api(path, data, method) {
+        var current = session;
+        var req = new XMLHttpRequest();
+        var promise = new Promise(function (resolve, reject) {
+            req.open(method || (data ? 'POST' : 'GET'), url(path));
+            req.timeout = 20000;
+            var auth = 'MediaBrowser Client="Jellyfin Fast", Device="LG webOS", DeviceId="' +
+                appInfo.deviceId + '", Version="1.2.3"';
+            if (current) auth += ', Token="' + current.AccessToken + '"';
+            req.setRequestHeader('Authorization', auth);
+            if (data) req.setRequestHeader('Content-Type', 'application/json');
+            req.onload = function () {
+                if (req.status === 401 && current && current === session && path.indexOf('/JellyfinEnhanced/') !== 0) {
+                    reset();
+                    login('Сеанс истёк. Войдите заново.');
+                }
+                if (req.status < 200 || req.status >= 300) return reject(req.status);
+                try { resolve(req.responseText ? JSON.parse(req.responseText) : null); }
+                catch (err) { reject(err); }
+            };
+            req.onabort = req.onerror = req.ontimeout = function () { reject(0); };
+            req.send(data ? JSON.stringify(data) : null);
+        });
+        promise.abort = function () { req.abort(); };
+        return promise;
+    }
+
+    function node(tag, label) {
+        var n = document.createElement(tag);
+        n.textContent = label || '';
+        panel.appendChild(n);
+        return n;
+    }
+
+    function control(tag, label, action) {
+        var n = node(tag, label);
+        controls.push(n);
+        if (action) n.onclick = action;
+        if (controls.length === 1) n.focus();
+        return n;
+    }
+
+    function btn(label, action) { return control('button', label, action); }
+
+    function keys(e) {
+        var k = e.keyCode, i = controls.indexOf(e.target);
+        var editing = e.target.tagName === 'INPUT';
+        e.stopPropagation();
+        if (k === 461 || k === 27 || e.key === 'BrowserBack') back();
+        else if (k === 13 && !editing) {
+            if (!e.repeat) e.target.click();
+        } else if (k === 38 || k === 40 || k === 9 || (editing && k === 13) || (!editing && (k === 37 || k === 39))) {
+            var next = controls[i + (k === 38 || k === 37 ? -1 : 1)];
+            if (next) next.focus();
+        } else return;
+        e.preventDefault();
+    }
+
+    function screen(title, previous) {
+        clearTimeout(poll);
+        if (!panel) {
+            origin = document.activeElement;
+            panel = document.createElement('div');
+            panel.id = 'screen';
+            panel.onmousedown = function (e) {
+                if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') e.preventDefault();
+            };
+            document.body.appendChild(panel);
+            panel.addEventListener('keydown', keys);
+        }
+        panel.textContent = '';
+        panel.scrollTop = 0;
+        controls = [];
+        back = previous || close;
+        node('h1', title);
+        return ++revision;
+    }
+
+    function close() {
+        revision++;
+        clearTimeout(poll);
+        if (panel) panel.parentNode.removeChild(panel);
+        panel = null;
+        if (origin && document.body.contains(origin)) origin.focus();
+    }
+
+    function servers() {
+        close();
+        fastMenu.stop();
+        document.querySelector('.container').style.display = '';
+        startDiscovery();
+        navigationInit();
+    }
+
+    function reset() {
+        session = null;
+        storage.remove(storageKey);
+        fastMenu.stop();
+        close();
+        player.stop();
+    }
+
+    function enter(result) {
+        session = { AccessToken: result.AccessToken, id: result.User.Id, name: result.User.Name };
+        storage.set(storageKey, session);
+        close();
+        fastMenu.start(session.id);
+    }
+
+    function login(error) {
+        var key = screen('Вход в Jellyfin', servers);
+        var note = node('p', error || base);
+        btn('Быстрое подключение', quick);
+        var name = control('input');
+        name.placeholder = 'Имя пользователя';
+        var pw = control('input');
+        pw.type = 'password';
+        pw.placeholder = 'Пароль';
+        var busy = false;
+        btn('Войти', function () {
+            if (busy) return;
+            busy = true;
+            note.textContent = 'Вход…';
+            api('/Users/AuthenticateByName', { Username: name.value, Pw: pw.value }).then(function (result) {
+                if (key === revision) enter(result);
+            }, function (code) {
+                busy = false;
+                note.textContent = code === 401 ? 'Проверьте имя и пароль' : 'Ошибка подключения';
+            });
+            pw.value = '';
+        });
+        btn('Сменить сервер', servers);
+    }
+
+    function quick() {
+        var key = screen('Быстрое подключение', function () { login(); });
+        var code = node('h2', 'Получение кода…');
+        node('p', 'В открытом Jellyfin на телефоне выберите «Быстрое подключение» и введите код.');
+        btn('Отмена', back);
+        function fail() { if (key === revision) login('Быстрое подключение недоступно или код истёк'); }
+        api('/QuickConnect/Initiate', null, 'POST').then(function (data) {
+            if (key !== revision) return;
+            code.textContent = data.Code;
+            var tries = 0;
+            function check() {
+                if (key !== revision) return;
+                if (++tries > 90) return fail();
+                api('/QuickConnect/Connect?secret=' + encodeURIComponent(data.Secret)).then(function (state) {
+                    if (key !== revision) return;
+                    if (!state.Authenticated) poll = setTimeout(check, 2500);
+                    else api('/Users/AuthenticateWithQuickConnect', { Secret: data.Secret }).then(function (result) {
+                        if (key === revision) enter(result);
+                    }, fail);
+                }, fail);
+            }
+            check();
+        }, fail);
+    }
+
+    function connect(address, id) {
+        base = address.replace(/\/+$/, '');
+        storageKey = 'fast:' + base + ':' + id;
+        session = storage.get(storageKey);
+        if (!session) return login();
+        var key = screen('Проверка входа…', servers);
+        btn('Назад', servers);
+        api('/Users/Me').then(function (me) {
+            if (revision !== key) return;
+            session.id = me.Id;
+            session.name = me.Name;
+            close();
+            fastMenu.start(me.Id);
+        }, function () { if (revision === key) servers(); });
+    }
+
+    function settings() {
+        screen(session.name);
+        node('p', base);
+        btn('К каталогу', close);
+        btn('Jellyfin Web · полный интерфейс', function () {
+            close();
+            fastMenu.stop();
+            document.querySelector('.container').style.display = '';
+            displayConnecting();
+            getManifest(base);
+        });
+        function artworkLabel() {
+            return 'Разрешить HTTP для постеров TMDB · ' + (storage.get('allowHttpPosters') ? 'Да' : 'Нет');
+        }
+        var artwork = btn(artworkLabel(), function () {
+            storage.set('allowHttpPosters', !storage.get('allowHttpPosters'));
+            artwork.textContent = artworkLabel();
+        });
+        btn('Сменить сервер', servers);
+        btn('Выйти из аккаунта', function () {
+            api('/Sessions/Logout', null, 'POST').catch(function () {});
+            reset();
+            login();
+        });
+    }
+
+    function failed(key, retry) {
+        return function () {
+            if (revision !== key) return;
+            node('p', 'Не удалось загрузить данные');
+            btn('Повторить', retry).focus();
+        };
+    }
+
+    function listing(series, season, start, previous) {
+        var key = screen(season ? season.Name : series.Name, previous);
+        btn('Назад', back);
+        var path = '/Shows/' + series.Id + (season ? '/Episodes?seasonId=' + season.Id +
+            '&startIndex=' + start + '&limit=18' : '/Seasons?isMissing=false');
+        function reload() { listing(series, season, start, previous); }
+        api(path + '&userId=' + session.id).then(function (data) {
+            if (key !== revision) return;
+            data.Items.forEach(function (item, i) {
+                var label = (item.UserData && item.UserData.Played ? '✓ ' : '') +
+                    (season ? item.IndexNumber + '. ' : '') + item.Name;
+                var b = btn(label, function () {
+                    if (season) details(item.Id, reload);
+                    else listing(series, item, 0, reload);
+                });
+                if (!i) b.focus();
+            });
+            if (!data.Items.length) node('p', 'Нет доступных серий');
+            if (start) btn('Предыдущие серии', function () { listing(series, season, start - 18, previous); });
+            if (season && data.TotalRecordCount > start + 18) btn('Следующие серии', function () { listing(series, season, start + 18, previous); });
+        }, failed(key, reload));
+    }
+
+    function details(id, previous) {
+        var key = screen('Загрузка…', previous);
+        btn('Назад', back);
+        function reload() { details(id, previous); }
+        api('/Items/' + encodeURIComponent(id) + '?userId=' + session.id + '&fields=MediaStreams,MediaSources,Overview').then(function (item) {
+            if (key !== revision) return;
+            panel.firstChild.textContent = item.Name;
+            var poster = node('img');
+            poster.src = url('/Items/' + (item.SeriesId || item.Id) + '/Images/Primary?maxWidth=400');
+            poster.onerror = function () { poster.hidden = true; };
+            node('small', [item.ProductionYear, item.CommunityRating && '★ ' + item.CommunityRating,
+                item.RunTimeTicks && Math.round(item.RunTimeTicks / 600000000) + ' мин'].filter(Boolean).join('   ·   '));
+            var state = item.UserData || {};
+            if (item.Type === 'Series') {
+                btn('Сезоны и серии', function () { listing(item, null, 0, reload); }).focus();
+            } else {
+                var audio, subtitle = -1, problem = node('p');
+                function play(start, force) {
+                    problem.textContent = 'Подготовка видео…';
+                    player.play(item, start, audio, subtitle, force, function (error, ticks) {
+                        if (revision !== key) return;
+                        if (!error) return reload();
+                        problem.textContent = 'Не удалось воспроизвести видео';
+                        if (!force) btn('Попробовать через сервер', function () { play(ticks, true); }).focus();
+                    });
+                }
+                var playButton = btn('С начала', function () { play(0); });
+                if (state.PlaybackPositionTicks) playButton = btn('Продолжить · ' + player.time(state.PlaybackPositionTicks / 1e7),
+                    function () { play(state.PlaybackPositionTicks); });
+                else playButton.textContent = 'Смотреть';
+                playButton.focus();
+                var streams = item.MediaStreams && item.MediaStreams.length ? item.MediaStreams : (item.MediaSources && item.MediaSources[0] && item.MediaSources[0].MediaStreams) || [];
+                function track(type, label, select) {
+                    var items = streams.filter(function (s) { return s.Type === type; });
+                    if (!items.length) return;
+                    var pos = -1;
+                    var b = btn(label + (type === 'Subtitle' ? ' · Выкл' : ' · Авто'), function () {
+                        pos = (pos + 1) % (items.length + 1);
+                        var s = items[pos];
+                        select(s ? s.Index : type === 'Subtitle' ? -1 : undefined);
+                        b.textContent = label + ' · ' + (s ? s.DisplayTitle || s.Language || s.Index : type === 'Subtitle' ? 'Выкл' : 'Авто');
+                    });
+                }
+                track('Audio', 'Звук', function (v) { audio = v; });
+                track('Subtitle', 'Субтитры', function (v) { subtitle = v; });
+            }
+            function favorite() { return state.IsFavorite ? 'Убрать из избранного' : 'В избранное'; }
+            var saving = false;
+            var fav = btn(favorite(), function () {
+                if (saving) return;
+                saving = true;
+                api('/UserFavoriteItems/' + item.Id + '?userId=' + session.id, null, state.IsFavorite ? 'DELETE' : 'POST')
+                    .then(function () { saving = false; state.IsFavorite = !state.IsFavorite; fav.textContent = favorite(); },
+                        function () { saving = false; fav.textContent = 'Повторить изменение избранного'; });
+            });
+            node('p', item.Overview);
+        }, failed(key, reload));
+    }
+
+    return { connect: connect, api: api, url: url, details: details, settings: settings,
+        credentials: function () { return session; } };
+}());

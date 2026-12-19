@@ -1,0 +1,16 @@
+{
+    "appDescription": "A webOS client to connect to a Jellyfin Server instance and stream media.",
+    "icon": "assets/icon-80.png",
+    "main": "index.html",
+    "bgImage": "assets/splash.png",
+    "title": "Jellyfin Fast",
+    "type": "web",
+    "version": "1.2.3",
+    "splashBackground": "assets/splash.png",
+    "bgColor": "#000b25",
+    "vendor": "Community fork",
+    "largeIcon": "assets/icon-130.png",
+    "iconColor": "#000b25",
+    "id": "org.jellyfin.webos.fast",
+    "disableBackHistoryAPI": true
+}
