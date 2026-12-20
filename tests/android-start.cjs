@@ -13,7 +13,7 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
             page.setDefaultTimeout(5000);
             let calls = 0;
             await page.addInitScript(({kind,profile})=>{
-                window.FastTV = {version:()=> '1.3.0',discover:()=>{},
+                window.FastTV = {version:()=> '1.3.1',discover:()=>{},
                     profile:()=>JSON.stringify(kind==='public'?null:profile)};
                 if (kind==='saved') localStorage.setItem('connected_servers', JSON.stringify({
                     other:{id:'other',baseurl:'https://other.test',auto_connect:false,Name:'Other'}

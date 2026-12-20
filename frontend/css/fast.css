@@ -104,3 +104,12 @@
 }
 #cinema button { width: auto; bottom: 16vh; background: #14668a; }
 #screen .ssoLink { color: #85dfff; font-size: 1.35vw; word-break: break-all; }
+
+#screen .audioPicker {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1;
+    overflow-y: auto; padding: 6vh 12vw; background: linear-gradient(130deg,#202a40,#080a11 80%);
+}
+#screen .audioPicker button { width: 100%; margin: 1.5vh 0; }
+#screen .audioChoice, #screen .audioPicker button {
+    white-space: normal; word-wrap: break-word; line-height: 1.3;
+}
