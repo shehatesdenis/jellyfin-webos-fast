@@ -28,7 +28,10 @@ public final class MainActivity extends Activity {
     private TextView bar, skip;
     private ExoPlayer player;
     private int ticket;
-    private String profile;
+    private String profile = "null";
+    private HomeProfile home;
+    private boolean profileReady;
+    private Updates updater;
     private boolean foreground;
     private final Runnable hide = () -> bar.setVisibility(View.GONE);
     private final Runnable tick = new Runnable() {
@@ -54,8 +57,13 @@ public final class MainActivity extends Activity {
             }
         });
         try (InputStream in = getResources().openRawResource(R.raw.profile)) {
-            profile = read(in);
-        } catch (IOException e) { throw new IllegalStateException(e); }
+            home = HomeProfile.open(this, read(in));
+            if (home != null) profile = home.endpoints;
+            profileReady = home == null || home.persisted;
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось восстановить профиль. Установите домашнюю сборку поверх текущей.", Toast.LENGTH_LONG).show();
+        }
+        updater = new Updates(this, io, result -> ui.post(() -> js("updates.android(" + result + ")")));
         catalogue.addJavascriptInterface(new Bridge(), "FastTV");
         surface = new PlayerView(this);
         surface.setUseController(false);
@@ -192,6 +200,14 @@ public final class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        @JavascriptInterface public boolean profileSaved() { return profileReady; }
+        @JavascriptInterface public void checkUpdate() { updater.check(); }
+        @JavascriptInterface public void installUpdate(String version) {
+            ui.post(() -> {
+                if (profileReady && foreground) updater.install(version);
+                else js("updates.android({profileError:true})");
+            });
+        }
         @JavascriptInterface public String profile() { return profile; }
         @JavascriptInterface public String version() { return getString(R.string.fast_version); }
         @JavascriptInterface public void exit() { ui.post(MainActivity.this::finish); }
@@ -240,8 +256,8 @@ public final class MainActivity extends Activity {
                 String response = "null";
                 try {
                     if (!action.matches("new|poll|cancel")) throw new IOException();
-                    String origin = new JSONObject(profile).getString("pairing");
-                    c = (HttpURLConnection) new URL(origin + "/v1/" + action).openConnection();
+                    if (home == null) throw new IOException();
+                    c = home.pair(action);
                     c.setInstanceFollowRedirects(false);
                     c.setConnectTimeout(5000);
                     c.setReadTimeout(15000);
@@ -290,6 +306,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         io.shutdownNow();
+        if (home != null) home.stop();
         release();
         if (fullWeb != null) fullWeb.destroy();
         catalogue.destroy();

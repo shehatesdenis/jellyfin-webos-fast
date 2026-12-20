@@ -115,3 +115,16 @@
 #screen .audioChoice, #screen .audioPicker button {
     white-space: normal; word-wrap: break-word; line-height: 1.3;
 }
+
+#screen .authPair {
+    position: absolute; right: 6vw; top: 6vh; width: 31vw; padding: 3.5vh 2vw;
+    text-align: center; border: 1px solid rgba(200,218,255,.16); border-radius: 2vw;
+    background: linear-gradient(155deg,#26344e,#131a29);
+}
+#screen .authPair strong { font-size: 2.1vw; }
+#screen .authPair img { position: static; width: 2.45vw; margin-right: .8vw; vertical-align: middle; border-radius: 0; }
+#screen .qrSlot { width: 22vw; height: 22vw; margin: 3vh auto; background: #101724; border-radius: 1vw; }
+#screen .qrSlot img { width: 100%; margin: 0; border-radius: 1vw; }
+#screen .authPair p { font-size: 1.45vw; color: #f3f6ff; }
+#screen .authPair small { color: #a7bdd9; font-size: 1.24vw; }
+#screen .authPair button { width: 100%; text-align: center; margin-bottom: 0; }

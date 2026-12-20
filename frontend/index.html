@@ -15,6 +15,7 @@
 	<script src="js/storage.js" charset="utf-8"></script>
 	<link rel="stylesheet" href="css/fast.css" />
 	<script src="js/transport.js"></script>
+	<script src="js/updates.js"></script>
 	<script src="js/tv.js"></script>
 	<script src="js/player.js"></script>
 	<script src="js/requests.js"></script>
@@ -39,6 +40,7 @@
 					<label for="auto_connect">Подключаться при запуске</label>
 				</div>
 				<button id="connect" type="button" onclick="return handleServerSelect();" tabindex="2">Подключиться</button>
+				<button type="button" onclick="tv.serverUpdates()">Обновления</button>
 				<ul id="serverlist"></ul>
 			</form>
 		</div>

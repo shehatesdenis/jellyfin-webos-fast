@@ -7,7 +7,7 @@
 **A lightweight Jellyfin client for Android TV and Google TV**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.3.2/Jellyfin-Fast-Android-TV-1.3.2.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
+[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.4.1/Jellyfin-Fast-Android-TV-1.4.1.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
 
 </div>
 
@@ -34,7 +34,7 @@ The same local catalogue powers the webOS and Android TV editions. It keeps twel
 ## Install on Android TV
 
 1. Download the signed APK above. This preview targets TVs running Android 7.0 or later with an up-to-date Android System WebView. The package ID is `org.jellyfin.fasttv`.
-2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.3.2.apk`.
+2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.4.1.apk`.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
 
@@ -88,8 +88,20 @@ To regenerate the demo screens, install Playwright and Google Chrome, then run `
 
 Based on [jellyfin/jellyfin-webos at 407a130](https://github.com/jellyfin/jellyfin-webos/tree/407a1307bf6bf19041674ea7ee1fbbc2fb33577c). This independent community project is distributed under [MPL 2.0](LICENSE). See [contributors](CONTRIBUTORS.md), the [bundled webOS library license](frontend/webOSTVjs-1.2.11/LICENSE-2.0.txt) and [Jellyfin UX](https://github.com/jellyfin/jellyfin-ux) for original artwork and attribution.
 
+## Updates
+
+Open **Обновления** from the server picker, sign-in screen or profile. Confirm the new version to install it in place. Android TV may ask for permission to install packages and opens the system installer. On webOS, use Homebrew Channel or install the IPK over the existing app with webOS Dev Manager.
+
+**Moving from an older custom build?** Install your own Home build of 1.4.1 first and open it once to save the profile and CA locally. Future public updates can reuse them. Keep the same app ID and Android signing key. Never uninstall or clear app data. A revoked or expired session still requires sign-in.
+
+The client checks a signed release list and the package SHA-256. Android also checks the app ID, version and signer. Fork maintainers should configure their own repository and verification key before building. Run `node tools/sign-updates.js /path/to/private-key /path/to/public-packages` with both public artifacts and publish the resulting `updates.json` on main. Keep the signing key outside Git.
+
 ## Authentik sign-in
 
-A configured private build offers **Войти через Authentik** independently of Quick Connect. Scan the locally generated QR, sign in with Authentik on your phone and approve the TV. No code entry is required. This needs the [pairing service and a device profile](pairing/README.md). The regular Quick Connect and password options remain available.
+![TV sign-in with a demonstration QR code](docs/screens/login.jpg)
+
+[Authentik icon from Simple Icons](https://cdn.simpleicons.org/authentik)
+
+With a configured profile, the TV shows a QR code on the right as soon as the sign-in screen opens. Scan the locally generated QR, sign in with Authentik on your phone and approve the TV. No code entry is required. This needs the [pairing service and a device profile](pairing/README.md). The regular Quick Connect and password options remain available.
 
 The public APK contains no local profile. [Build a private APK](pairing/README.md#private-android-tv-apk) to trust your public CA certificate only for the two configured hosts. The device trust store stays unchanged. See the [QR generator license](frontend/vendor/qrcode.LICENSE.txt).

@@ -13,7 +13,8 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
             page.setDefaultTimeout(5000);
             let calls = 0;
             await page.addInitScript(({kind,profile})=>{
-                window.FastTV = {version:()=> '1.3.2',discover:()=>{},
+                window.FastTV = {version:()=> '1.4.1',discover:()=>{},
+                    pair:(id,action)=>setTimeout(()=>androidReply(id,action==='new'?{ticket:'example'}:{pending:true}),0),
                     profile:()=>JSON.stringify(kind==='public'?null:profile)};
                 if (kind==='saved') localStorage.setItem('connected_servers', JSON.stringify({
                     other:{id:'other',baseurl:'https://other.test',auto_connect:false,Name:'Other'}
@@ -31,7 +32,7 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
             });
             await page.goto('https://appassets.androidplatform.net/assets/index.html');
             if (kind==='private') {
-                await page.getByText('Войти через Authentik',{exact:true}).waitFor();
+                await page.waitForFunction(()=>document.querySelector('.qrSlot img')?.naturalWidth>0);
                 await page.getByText('Быстрое подключение',{exact:true}).waitFor();
                 assert.equal(calls,1);
                 assert(await page.locator('#auto_connect').isChecked());
