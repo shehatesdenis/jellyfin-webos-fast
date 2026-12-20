@@ -13,7 +13,7 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
             page.setDefaultTimeout(5000);
             let calls = 0;
             await page.addInitScript(({kind,profile})=>{
-                window.FastTV = {version:()=> '1.4.1',discover:()=>{},
+                window.FastTV = {version:()=> '1.4.2',discover:()=>{},
                     pair:(id,action)=>setTimeout(()=>androidReply(id,action==='new'?{ticket:'example'}:{pending:true}),0),
                     profile:()=>JSON.stringify(kind==='public'?null:profile)};
                 if (kind==='saved') localStorage.setItem('connected_servers', JSON.stringify({
@@ -63,6 +63,10 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
                 assert.deepEqual(events,['Пропустить интро ↑',6000,'',16000,'Пропустить титры ↑',21000,'']);
             } else {
                 assert.equal(await page.locator('#baseurl').inputValue(),kind==='saved'?'https://other.test':'');
+                if (kind==='saved') {
+                    assert.equal(await page.locator('.server_card_url').textContent(),'https://other.test');
+                    assert.equal(await page.locator('.server_card button').getAttribute('value'),'https://other.test');
+                }
                 assert.equal(calls,0);
             }
             console.log('PASS',kind);

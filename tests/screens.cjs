@@ -27,7 +27,7 @@ function poster(i) {
         await page.route('**/*',r=>{
             const u=new URL(r.request().url()),p=u.pathname;
             if(u.host==='demo.test'){
-                if(p.includes('webOSTV'))return r.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.4.1"}),service:{request:(uri,o)=>o.onSuccess({configured:true,endpoints:{server:"demo",jellyfin:"https://library.example.org",local:"https://library.example.org",pairing:"https://login.example.org"}})}}'});
+                if(p.includes('webOSTV'))return r.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.4.2"}),service:{request:(uri,o)=>o.onSuccess({configured:true,endpoints:{server:"demo",jellyfin:"https://library.example.org",local:"https://library.example.org",pairing:"https://login.example.org"}})}}'});
                 return fs.existsSync('frontend'+p)?r.fulfill({path:'frontend'+p}):r.abort();
             }
             const headers={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,POST,OPTIONS'};
