@@ -12,7 +12,7 @@ var tv = (function () {
             req.timeout = 20000;
             var device = window.FastTV ? 'Android TV' : 'LG webOS';
             var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
-                appInfo.deviceId + '", Version="1.3.1"';
+                appInfo.deviceId + '", Version="1.3.2"';
             if (current) auth += ', Token="' + current.AccessToken + '"';
             req.setRequestHeader('Authorization', auth);
             if (data) req.setRequestHeader('Content-Type', 'application/json');
@@ -375,15 +375,42 @@ var tv = (function () {
                 if (title.toLowerCase().indexOf(display.toLowerCase()) !== -1) name = title;
                 else if (display.toLowerCase().indexOf(title.toLowerCase()) === -1) name = title + ' · ' + display;
             }
-            return {index:track.Index, name:name || 'Дорожка ' + track.Index};
+            return {index:track.Index, name:name || 'Дорожка ' + track.Index,
+                title:audioKey(title), display:audioKey(display), language:audioKey(track.Language)};
         });
+    }
+
+    function audioKey(value) {
+        return (value || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9\u00c0-\u02af\u0370-\u052f\u0590-\uffef]+/g, ' ').trim();
+    }
+
+    // Stream indices belong to a file. Only match the same dub across episodes.
+    function matchAudio(choices, saved) {
+        if (!saved) return null;
+        var matches = choices.filter(function (c) {
+            if (saved.language && c.language && saved.language !== c.language) return false;
+            if (saved.title) return c.title === saved.title || (!c.title && c.display === saved.display &&
+                (' ' + c.display + ' ').indexOf(' ' + saved.title + ' ') !== -1);
+            return saved.display && c.display === saved.display;
+        });
+        if (matches.length === 1) return matches[0];
+        var exact = matches.filter(function (c) { return c.display === saved.display; });
+        return exact.length === 1 ? exact[0] : null;
     }
 
     function audioPicker(item, selection) {
         var choices = audioOptions(item);
         if (!choices.length) return;
+        var pref = item.SeriesId && storageKey + ':audio:' + session.id + ':' + item.SeriesId;
+        var saved;
+        if (pref) {
+            try { saved = storage.get(pref); } catch (ignore) { /* unavailable storage */ }
+        }
+        var current = choices.filter(function (choice) { return choice.index === selection.audio; })[0] ||
+            matchAudio(choices, saved);
+        var fallback = saved && !current;
         choices.unshift({index:undefined, name:'Авто'});
-        var current = choices.filter(function (choice) { return choice.index === selection.audio; })[0] || choices[0];
+        current = current || choices[0];
         selection.audio = current.index;
         var trigger = btn('Звук · ' + current.name, function () {
             var saved = controls, previous = back, scroll = panel.scrollTop;
@@ -399,14 +426,27 @@ var tv = (function () {
             back = dismiss;
             controls = [];
             var heading = document.createElement('h1');
-            heading.textContent = 'Аудиодорожка';
+            heading.textContent = pref ? 'Озвучка сериала' : 'Аудиодорожка';
             list.appendChild(heading);
+            if (pref) {
+                var hint = document.createElement('p');
+                hint.textContent = fallback ? 'Сохранённая озвучка не найдена. Для этой серии выбран автоматический режим.' :
+                    'Выбор действует для всех сезонов. «Авто» сбрасывает сохранённую озвучку.';
+                list.appendChild(hint);
+            }
             choices.forEach(function (choice, i) {
                 var option = document.createElement('button');
                 option.textContent = (choice === current ? '✓  ' : '') + (i ? i + '.  ' : '') + choice.name;
                 option.onclick = function () {
                     current = choice;
                     selection.audio = choice.index;
+                    fallback = false;
+                    if (pref) {
+                        try {
+                            if (choice.index == null) storage.remove(pref);
+                            else storage.set(pref, {title:choice.title, display:choice.display, language:choice.language});
+                        } catch (ignore) { /* The local choice still applies to this episode. */ }
+                    }
                     trigger.textContent = 'Звук · ' + choice.name;
                     dismiss();
                 };
