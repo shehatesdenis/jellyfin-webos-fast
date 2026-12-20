@@ -12,7 +12,7 @@ var tv = (function () {
             req.timeout = 20000;
             var device = window.FastTV ? 'Android TV' : 'LG webOS';
             var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
-                appInfo.deviceId + '", Version="1.3.0"';
+                appInfo.deviceId + '", Version="1.3.1"';
             if (current) auth += ', Token="' + current.AccessToken + '"';
             req.setRequestHeader('Authorization', auth);
             if (data) req.setRequestHeader('Content-Type', 'application/json');
@@ -348,10 +348,81 @@ var tv = (function () {
         }, failed(key, reload));
     }
 
-    function details(id, previous) {
+    // Jellyfin can omit the embedded title from the generated DisplayTitle.
+    function audioOptions(item) {
+        var source = (item.MediaSources || [])[0] || {};
+        var tracks = [];
+        function collect(stream) {
+            if (stream.Type !== 'Audio' || typeof stream.Index !== 'number') return;
+            var track = tracks.filter(function (t) { return t.Index === stream.Index; })[0];
+            if (!track) {
+                track = {Index:stream.Index};
+                tracks.push(track);
+            }
+            ['Title','DisplayTitle','Language','Codec','ChannelLayout','Channels'].forEach(function (field) {
+                var value = String(stream[field] || '').trim();
+                if (value && !track[field]) track[field] = value;
+            });
+        }
+        (source.MediaStreams || []).forEach(collect);
+        (item.MediaStreams || []).forEach(collect);
+        return tracks.map(function (track) {
+            var title = track.Title || '';
+            var display = track.DisplayTitle || [track.Language, track.Codec && track.Codec.toUpperCase(),
+                track.ChannelLayout || (track.Channels && track.Channels + ' кан.')].filter(Boolean).join(' · ');
+            var name = display || title;
+            if (title && display) {
+                if (title.toLowerCase().indexOf(display.toLowerCase()) !== -1) name = title;
+                else if (display.toLowerCase().indexOf(title.toLowerCase()) === -1) name = title + ' · ' + display;
+            }
+            return {index:track.Index, name:name || 'Дорожка ' + track.Index};
+        });
+    }
+
+    function audioPicker(item, selection) {
+        var choices = audioOptions(item);
+        if (!choices.length) return;
+        choices.unshift({index:undefined, name:'Авто'});
+        var current = choices.filter(function (choice) { return choice.index === selection.audio; })[0] || choices[0];
+        selection.audio = current.index;
+        var trigger = btn('Звук · ' + current.name, function () {
+            var saved = controls, previous = back, scroll = panel.scrollTop;
+            var list = node('div');
+            list.className = 'audioPicker';
+            function dismiss() {
+                list.parentNode.removeChild(list);
+                controls = saved;
+                back = previous;
+                panel.scrollTop = scroll;
+                trigger.focus();
+            }
+            back = dismiss;
+            controls = [];
+            var heading = document.createElement('h1');
+            heading.textContent = 'Аудиодорожка';
+            list.appendChild(heading);
+            choices.forEach(function (choice, i) {
+                var option = document.createElement('button');
+                option.textContent = (choice === current ? '✓  ' : '') + (i ? i + '.  ' : '') + choice.name;
+                option.onclick = function () {
+                    current = choice;
+                    selection.audio = choice.index;
+                    trigger.textContent = 'Звук · ' + choice.name;
+                    dismiss();
+                };
+                controls.push(option);
+                list.appendChild(option);
+                if (choice === current) option.focus();
+            });
+        });
+        trigger.className = 'audioChoice';
+    }
+
+    function details(id, previous, selection) {
+        selection = selection || {};
         var key = screen('Загрузка…', previous);
         btn('Назад', back);
-        function reload() { details(id, previous); }
+        function reload() { details(id, previous, selection); }
         api('/Items/' + encodeURIComponent(id) + '?userId=' + session.id + '&fields=MediaStreams,MediaSources,Overview').then(function (item) {
             if (key !== revision) return;
             panel.firstChild.textContent = item.Name;
@@ -364,10 +435,10 @@ var tv = (function () {
             if (item.Type === 'Series') {
                 btn('Сезоны и серии', function () { listing(item, null, 0, reload); }).focus();
             } else {
-                var audio, subtitle = -1, problem = node('p');
+                var subtitle = -1, problem = node('p');
                 function play(start, force) {
                     problem.textContent = 'Подготовка видео…';
-                    player.play(item, start, audio, subtitle, force, function (error, ticks) {
+                    player.play(item, start, selection.audio, subtitle, force, function (error, ticks) {
                         if (revision !== key) return;
                         if (!error) return reload();
                         problem.textContent = 'Не удалось воспроизвести видео';
@@ -380,19 +451,17 @@ var tv = (function () {
                 else playButton.textContent = 'Смотреть';
                 playButton.focus();
                 var streams = item.MediaStreams && item.MediaStreams.length ? item.MediaStreams : (item.MediaSources && item.MediaSources[0] && item.MediaSources[0].MediaStreams) || [];
-                function track(type, label, select) {
-                    var items = streams.filter(function (s) { return s.Type === type; });
-                    if (!items.length) return;
+                audioPicker(item, selection);
+                var subs = streams.filter(function (s) { return s.Type === 'Subtitle'; });
+                if (subs.length) {
                     var pos = -1;
-                    var b = btn(label + (type === 'Subtitle' ? ' · Выкл' : ' · Авто'), function () {
-                        pos = (pos + 1) % (items.length + 1);
-                        var s = items[pos];
-                        select(s ? s.Index : type === 'Subtitle' ? -1 : undefined);
-                        b.textContent = label + ' · ' + (s ? s.DisplayTitle || s.Language || s.Index : type === 'Subtitle' ? 'Выкл' : 'Авто');
+                    var sub = btn('Субтитры · Выкл', function () {
+                        pos = (pos + 1) % (subs.length + 1);
+                        var s = subs[pos];
+                        subtitle = s ? s.Index : -1;
+                        sub.textContent = 'Субтитры · ' + (s ? s.DisplayTitle || s.Language || s.Index : 'Выкл');
                     });
                 }
-                track('Audio', 'Звук', function (v) { audio = v; });
-                track('Subtitle', 'Субтитры', function (v) { subtitle = v; });
             }
             function favorite() { return state.IsFavorite ? 'Убрать из избранного' : 'В избранное'; }
             var saving = false;

@@ -7,7 +7,7 @@
 **A lightweight Jellyfin client for LG webOS**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v1.3.0/org.jellyfin.webos.fast_1.3.0_all.ipk) · [Android TV](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/android-tv) · [Русская инструкция](FAST.md) · [Authentik setup](pairing/README.md)
+[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v1.3.1/org.jellyfin.webos.fast_1.3.1_all.ipk) · [Android TV](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/android-tv) · [Русская инструкция](FAST.md) · [Authentik setup](pairing/README.md)
 
 </div>
 
@@ -33,7 +33,7 @@ The catalogue and player run locally. Only twelve cards are on screen, and a sin
 
 ## Install on your TV or projector
 
-1. Download the file ending in `_all.ipk` from [the webOS release](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/tag/v1.3.0). The source archives are for developers.
+1. Download the file ending in `_all.ipk` from [the webOS release](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/tag/v1.3.1). The source archives are for developers.
 2. On a stock device, follow [LG’s Developer Mode guide](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app). Pair your device with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) and install the downloaded IPK. If you already manage a rooted device, use your existing IPK installer.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
@@ -47,6 +47,12 @@ The server address starts blank. The app stores the session token locally on the
 - Search Jellyfin and optionally Seerr. For Seerr, configure the [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) integration on your server and allow the relevant users to request media. The client uses the plugin’s proxy. No Seerr API key belongs in the TV app.
 - Use the red and green remote buttons to switch search sources, or use the on-screen buttons. A series request covers all seasons. Requests require confirmation.
 - Play, pause, seek by ten seconds, resume and skip marked intros. The direct playback profile covers H.264 with AAC or AC3 in MP4, M4V and MKV.
+
+### Choosing an audio track
+
+Open **Звук** on a movie or episode. The list preserves embedded track names such as the dubbing studio alongside Jellyfin’s language and format label. Press OK to select a track or Back to cancel. A studio name can only appear if the server provides it.
+
+![Audio track selection](docs/screens/audio.jpg)
 
 ## Compatibility and privacy
 

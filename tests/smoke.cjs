@@ -13,7 +13,7 @@ const fs = require('node:fs');
         await page.route('**/*', async route => {
             const req = route.request(), u = new URL(req.url()), p = u.pathname;
             if (u.hostname === 'app.test') {
-                if (p.includes('webOSTV')) return route.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.3.0"}),service:{request:(uri,o)=>{if(o.method==="transport")o.onSuccess({configured:true,endpoints:{server:"server",jellyfin:"https://media.test",pairing:"https://signin.test",local:"https://media.test"}})}}}'});
+                if (p.includes('webOSTV')) return route.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.3.1"}),service:{request:(uri,o)=>{if(o.method==="transport")o.onSuccess({configured:true,endpoints:{server:"server",jellyfin:"https://media.test",pairing:"https://signin.test",local:"https://media.test"}})}}}'});
                 return fs.existsSync('frontend'+p) ? route.fulfill({path:'frontend'+p}) : route.abort();
             }
             const headers = {'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'};
@@ -34,8 +34,17 @@ const fs = require('node:fs');
             else if(p==='/Shows/series/Episodes') json={Items:[{Id:'a',Name:'Пилот',IndexNumber:1}],TotalRecordCount:1};
             else if(p==='/Items' && u.searchParams.has('searchTerm')) json={Items:[],TotalRecordCount:0};
             else if(p==='/Items') json={Items:Array.from({length:12},(_,i)=>({...item,Name:'Фильм '+i})),TotalRecordCount:26};
-            else if(p==='/Items/a') json=item;
-            else if(p==='/Items/a/PlaybackInfo') json={MediaSources:[{Id:'a',SupportsDirectPlay:true}],PlaySessionId:'s'};
+            else if(p==='/Items/a') json={...item,MediaStreams:[
+                {Type:'Audio',Index:2,DisplayTitle:'Русский AC3 5.1'},
+                {Type:'Audio',Index:7,DisplayTitle:'Русский AC3 5.1'},
+                {Type:'Audio',Index:9,Title:'Original',DisplayTitle:'Original · English'},
+                {Type:'Audio',Index:11,Language:'eng',Codec:'aac'},
+                {Type:'Subtitle',Index:15,Language:'rus'}
+            ],MediaSources:[{MediaStreams:[
+                {Type:'Audio',Index:2,Title:'Студия А'},
+                {Type:'Audio',Index:7,Title:'Студия Б'}
+            ]}]};
+            else if(p==='/Items/a/PlaybackInfo') json={MediaSources:[{Id:'a',SupportsDirectPlay:true,TranscodingUrl:'/Videos/a/stream?audio=7'}],PlaySessionId:'s'};
             else if(p==='/Videos/a/stream') {
                 const file=fs.readFileSync('build/test.mp4');
                 const start=Number((req.headers().range||'').match(/bytes=(\d+)/)?.[1]||0);
@@ -106,14 +115,30 @@ const fs = require('node:fs');
         assert.equal(calls.length,before);
         console.log('500 synthetic arrow events, ms, same focus/node',result);
         await key('Enter');
+        await click('Звук · Авто');
+        const options = page.locator('.audioPicker button');
+        assert.equal(await options.count(),5);
+        assert.deepEqual(await options.allTextContents(),['✓  Авто','1.  Студия А · Русский AC3 5.1',
+            '2.  Студия Б · Русский AC3 5.1','3.  Original · English','4.  eng · AAC']);
+        await key('ArrowDown');
+        await key('ArrowDown');
+        await key('Enter');
+        const chosen = 'Звук · Студия Б · Русский AC3 5.1';
+        assert.equal(await page.evaluate(()=>document.activeElement.textContent),chosen);
+        await key('Enter');
+        await key('ArrowUp');
+        await key('Escape');
+        assert.equal(await page.evaluate(()=>document.activeElement.textContent),chosen);
         await page.getByText(/Продолжить ·/).click();
         await page.waitForFunction(()=>document.querySelector('video')?.currentTime>2.1);
+        assert.equal(JSON.parse(calls.find(([p])=>p.endsWith('/PlaybackInfo'))[1]).AudioStreamIndex,7);
         await key('Space');
         await page.waitForFunction(()=>document.querySelector('video')?.paused);
         await key('ArrowRight');
         await page.waitForFunction(()=>document.querySelector('video')?.currentTime>11);
         await key('Escape');
         await page.getByText(/Продолжить ·/).waitFor();
+        await page.getByText(chosen,{exact:true}).waitFor();
         await key('Escape');
         await click('Поиск');
         await page.getByPlaceholder('Поиск в Jellyfin и Seerr').fill('Дюна');
@@ -137,6 +162,9 @@ const fs = require('node:fs');
         await click('Сезон 1');
         await click('1. Пилот');
         await page.getByText(/Продолжить ·/).waitFor();
+        await click('Звук · Авто');
+        await options.nth(1).click();
+        await page.getByText('Звук · Студия А · Русский AC3 5.1',{exact:true}).waitFor();
         for (const text of ['1. Пилот','Сезон 1','Сезоны и серии','Сериал A']) {
             await key('Escape');
             await page.getByText(text,{exact:true}).waitFor();

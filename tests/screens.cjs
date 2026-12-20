@@ -27,7 +27,7 @@ function poster(i) {
         await page.route('**/*',r=>{
             const u=new URL(r.request().url()),p=u.pathname;
             if(u.host==='demo.test'){
-                if(p.includes('webOSTV'))return r.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.3.0"}),service:{request:(uri,o)=>o.onFailure&&o.onFailure()}}'});
+                if(p.includes('webOSTV'))return r.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.3.1"}),service:{request:(uri,o)=>o.onFailure&&o.onFailure()}}'});
                 return fs.existsSync('frontend'+p)?r.fulfill({path:'frontend'+p}):r.abort();
             }
             const headers={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,POST,OPTIONS'};
@@ -40,7 +40,11 @@ function poster(i) {
                 p.endsWith('/request')?{results:[7,9].map(n=>({status:2,type:'movie',requestedBy:{id:1},media:{tmdbId:n,status:3}}))}:
                 p.includes('/movie/')?{title:names[+p.split('/').pop()],posterPath:'/'+p.split('/').pop()+'.jpg',mediaInfo:{status:3,downloadStatus:[{size:100,sizeLeft:p.endsWith('7')?32:76}]}}:
                 u.searchParams.get('sortBy')==='Random'?{Items:[{...items[2],Overview:overview,Genres:['Приключения','Драма'],CommunityRating:8.7,BackdropImageTags:['hero']}]}:
-                p==='/Items/2'?{...items[2],CommunityRating:8.7,RunTimeTicks:64200000000,UserData:{PlaybackPositionTicks:12500000000},Overview:overview,MediaStreams:[{Type:'Audio'},{Type:'Subtitle'}]}:
+                p==='/Items/2'?{...items[2],CommunityRating:8.7,RunTimeTicks:64200000000,UserData:{PlaybackPositionTicks:12500000000},Overview:overview,MediaStreams:[
+                    {Type:'Audio',Index:1,Title:'Дубляж · Студия «Маяк»',DisplayTitle:'Русский · AC3 5.1'},
+                    {Type:'Audio',Index:3,Title:'Закадровый · Северный звук',DisplayTitle:'Русский · AC3 5.1'},
+                    {Type:'Audio',Index:5,Title:'Original',DisplayTitle:'English · DTS 5.1'},
+                    {Type:'Subtitle',Index:6,Language:'rus'}]}:
                 p.endsWith('/search')?{results:items.slice(2,7).map((o,i)=>({title:o.Name,id:i+1,mediaType:'movie',posterPath:'/'+o.Id+'.jpg',releaseDate:String(o.ProductionYear),overview})),totalPages:1}:
                 {Items:u.searchParams.has('searchTerm')?[]:items,TotalRecordCount:12};
             return r.fulfill({headers,json});
@@ -62,6 +66,12 @@ function poster(i) {
         await shot('library');
         await page.keyboard.press('Enter');
         await page.waitForSelector('#screen img');
+        await page.getByText('Звук · Авто').click();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Enter');
+        await shot('audio');
+        await page.keyboard.press('Escape');
         await shot('details');
         await page.keyboard.press('Escape');
         await page.getByRole('button',{name:'Поиск'}).click();
