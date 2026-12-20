@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
         root.addView(surface);
         bar = label(Gravity.BOTTOM);
         skip = label(Gravity.TOP);
-        skip.setText("Пропустить заставку ↑");
+        skip.setOnClickListener(v -> js("window.androidKey && androidKey(38,false)"));
         catalogue.requestFocus();
         catalogue.loadUrl("https://appassets.androidplatform.net/assets/index.html");
     }
@@ -228,8 +228,11 @@ public final class MainActivity extends Activity {
                 if (!paused) ui.postDelayed(hide, 3000);
             });
         }
-        @JavascriptInterface public void intro(boolean show) {
-            ui.post(() -> skip.setVisibility(show && player != null ? View.VISIBLE : View.GONE));
+        @JavascriptInterface public void skipLabel(String text) {
+            ui.post(() -> {
+                skip.setText(text);
+                skip.setVisibility(!text.isEmpty() && player != null ? View.VISIBLE : View.GONE);
+            });
         }
         @JavascriptInterface public void pair(int id, String action, String body) {
             io.execute(() -> {

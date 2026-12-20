@@ -40,7 +40,6 @@ var player = (function () {
         var bar = document.createElement('div');
         var skip = document.createElement('button');
         skip.hidden = true;
-        skip.textContent = 'Пропустить заставку ↑';
         overlay.appendChild(video);
         if (window.androidVideo) video = window.androidVideo();
         overlay.appendChild(bar);
@@ -48,7 +47,8 @@ var player = (function () {
         document.body.appendChild(overlay);
         overlay.focus();
         bar.textContent = 'Загрузка…';
-        var alive = true, started = false, report, fade, source, info, direct, intro, timer;
+        var alive = true, started = false, report, fade, source, info, direct, timer;
+        var segments = [], activeSegment;
         var session = tv.credentials();
         var position = start;
         function send(suffix, failed) {
@@ -96,7 +96,28 @@ var player = (function () {
             show();
         }
         overlay.onclick = function () { if (video.paused) resume(); else video.pause(); };
-        skip.onclick = function (e) { e.stopPropagation(); seek(intro.EndTicks / 1e7); overlay.focus(); };
+        function updateSkip() {
+            if (!alive || !started) return;
+            var ticks = Math.round(video.currentTime * 1e7);
+            var active;
+            for (var i = 0; i < segments.length; i++) {
+                var part = segments[i];
+                if (ticks >= part.StartTicks && ticks < part.EndTicks) { active = part; break; }
+            }
+            if (active === activeSegment) return;
+            activeSegment = active;
+            skip.hidden = !active;
+            skip.textContent = !active ? '' : active.Type === 'Intro' ? 'Пропустить интро ↑' : 'Пропустить титры ↑';
+            if (window.FastTV) window.FastTV.skipLabel(skip.textContent);
+        }
+        skip.onclick = function (e) {
+            e.stopPropagation();
+            updateSkip();
+            if (!activeSegment) return;
+            seek(activeSegment.EndTicks / 1e7);
+            updateSkip();
+            overlay.focus();
+        };
         overlay.onkeydown = function (e) {
             e.preventDefault();
             e.stopPropagation();
@@ -107,7 +128,7 @@ var player = (function () {
                 case 19: video.pause(); break;
                 case 37: case 412: seek(video.currentTime - 10); break;
                 case 39: case 417: seek(video.currentTime + 10); break;
-                case 38: if (!skip.hidden) skip.click(); else show(); break;
+                case 38: if (!skip.hidden && !e.repeat) skip.click(); else show(); break;
                 default: show();
             }
         };
@@ -117,9 +138,7 @@ var player = (function () {
         video.ontimeupdate = function () {
             if (!alive || !started || video.seeking) return;
             position = Math.round(video.currentTime * 1e7);
-            var hidden = !(intro && position >= intro.StartTicks && position < intro.EndTicks);
-            if (window.FastTV && hidden !== skip.hidden) window.FastTV.intro(!hidden);
-            skip.hidden = hidden;
+            updateSkip();
         };
         video.onplaying = function () {
             clearTimeout(timer);
@@ -128,15 +147,22 @@ var player = (function () {
                 send('');
                 report = setInterval(function () { if (!video.paused) send('/Progress'); }, 10000);
             } else send('/Progress');
+            updateSkip();
             show();
         };
         video.onpause = function () { if (started) { send('/Progress'); show(); } };
-        video.onseeked = function () { if (started) { position = Math.round(video.currentTime * 1e7); send('/Progress'); } };
+        video.onseeked = function () { if (alive && started) { position = Math.round(video.currentTime * 1e7); updateSkip(); send('/Progress'); } };
         video.onended = function () { position = item.RunTimeTicks || position; finish(false); };
         video.onerror = function () { finish(true); };
         timer = setTimeout(function () { finish(true); }, 45000);
-        tv.api('/MediaSegments/' + item.Id + '?includeSegmentTypes=Intro').then(function (data) {
-            if (data && data.Items) intro = data.Items.filter(function (s) { return s.Type === 'Intro'; })[0];
+        tv.api('/MediaSegments/' + encodeURIComponent(item.Id)).then(function (data) {
+            if (!alive || !data || !Array.isArray(data.Items)) return;
+            segments = data.Items.filter(function (s) {
+                return s && (s.Type === 'Intro' || s.Type === 'Outro') &&
+                    typeof s.StartTicks === 'number' && s.StartTicks >= 0 &&
+                    typeof s.EndTicks === 'number' && isFinite(s.EndTicks) && s.EndTicks > s.StartTicks;
+            });
+            updateSkip();
         }).catch(function () {});
         var allowDirect = !force && audio == null && !(sub >= 0);
         tv.api('/Items/' + item.Id + '/PlaybackInfo', {

@@ -7,7 +7,7 @@
 **A lightweight Jellyfin client for Android TV and Google TV**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.3.1/Jellyfin-Fast-Android-TV-1.3.1.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
+[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.3.2/Jellyfin-Fast-Android-TV-1.3.2.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
 
 </div>
 
@@ -34,7 +34,7 @@ The same local catalogue powers the webOS and Android TV editions. It keeps twel
 ## Install on Android TV
 
 1. Download the signed APK above. This preview targets TVs running Android 7.0 or later with an up-to-date Android System WebView. The package ID is `org.jellyfin.fasttv`.
-2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.3.1.apk`.
+2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.3.2.apk`.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
 
@@ -51,6 +51,10 @@ The server address starts blank. The app stores the session token locally on the
 ### Choosing an audio track
 
 Open **Звук** on a movie or episode. The list preserves embedded track names such as the dubbing studio alongside Jellyfin’s language and format label. Press OK to select a track or Back to cancel. A studio name can only appear if the server provides it.
+
+The app remembers the chosen dub across seasons on this device for each Jellyfin account and server. It matches track metadata even if the stream index changes. When the match is missing or ambiguous, the episode uses automatic selection without erasing the preference. Select **Авто** to clear it.
+
+During an Intro or Outro segment marked by Jellyfin, press **Up** or click the visible skip button. Playback jumps to the end of that segment, preserving any scene after the credits.
 
 ![Audio track selection](docs/screens/audio.jpg)
 

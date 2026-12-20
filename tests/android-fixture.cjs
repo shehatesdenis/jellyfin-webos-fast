@@ -33,7 +33,7 @@ http.createServer(async (req,res) => {
         const data = JSON.parse(body||'{}');
         console.log('paused',data.IsPaused,'ticks',data.PositionTicks);
         json = {};
-    } else if (p.startsWith('/MediaSegments/')) json = {Items:[{Type:'Intro',StartTicks:0,EndTicks:80000000}]};
+    } else if (p.startsWith('/MediaSegments/')) json = {Items:[{Type:'Intro',StartTicks:0,EndTicks:80000000},{Type:'Outro',StartTicks:170000000,EndTicks:230000000}]};
     else if (p.endsWith('/search') || p.endsWith('/discover/trending')) json = {results:[{name:'Дюна',mediaType:'tv',id:42}],totalPages:1};
     else if (p.endsWith('/request')) json = {id:1};
     else return res.writeHead(404).end();

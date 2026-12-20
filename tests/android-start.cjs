@@ -13,7 +13,7 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
             page.setDefaultTimeout(5000);
             let calls = 0;
             await page.addInitScript(({kind,profile})=>{
-                window.FastTV = {version:()=> '1.3.1',discover:()=>{},
+                window.FastTV = {version:()=> '1.3.2',discover:()=>{},
                     profile:()=>JSON.stringify(kind==='public'?null:profile)};
                 if (kind==='saved') localStorage.setItem('connected_servers', JSON.stringify({
                     other:{id:'other',baseurl:'https://other.test',auto_connect:false,Name:'Other'}
@@ -35,6 +35,31 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
                 await page.getByText('Быстрое подключение',{exact:true}).waitFor();
                 assert.equal(calls,1);
                 assert(await page.locator('#auto_connect').isChecked());
+                const events = await page.evaluate(async () => {
+                    const log = [];
+                    Object.assign(FastTV, {
+                        play(id) { window.androidPlayback(id,'playing',1000,25000); },
+                        caption() {}, pause() {}, stop() {},
+                        skipLabel(label) { log.push(label); },
+                        seek(id,ms) { log.push(ms); window.androidPlayback(id,'seeked',ms,25000); }
+                    });
+                    window.tv = {
+                        credentials:()=>({id:'demo',AccessToken:'test'}),
+                        url:p=>p,
+                        api:async p=>p.startsWith('/MediaSegments/') ? {Items:[
+                            {Type:'Intro',StartTicks:0,EndTicks:60000000},
+                            {Type:'Outro',StartTicks:150000000,EndTicks:210000000}
+                        ]} : {MediaSources:[{Id:'demo',SupportsDirectPlay:true}]}
+                    };
+                    player.play({Id:'episode',Name:'Episode'},0,undefined,-1,false,()=>{});
+                    await Promise.resolve();
+                    androidKey(38,false);
+                    androidKey(39,false);
+                    androidKey(38,false);
+                    player.stop();
+                    return log;
+                });
+                assert.deepEqual(events,['Пропустить интро ↑',6000,'',16000,'Пропустить титры ↑',21000,'']);
             } else {
                 assert.equal(await page.locator('#baseurl').inputValue(),kind==='saved'?'https://other.test':'');
                 assert.equal(calls,0);

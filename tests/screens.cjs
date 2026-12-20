@@ -27,7 +27,7 @@ function poster(i) {
         await page.route('**/*',r=>{
             const u=new URL(r.request().url()),p=u.pathname;
             if(u.host==='demo.test'){
-                if(p.includes('webOSTV'))return r.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.3.1"}),service:{request:(uri,o)=>o.onFailure&&o.onFailure()}}'});
+                if(p.includes('webOSTV'))return r.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.3.2"}),service:{request:(uri,o)=>o.onFailure&&o.onFailure()}}'});
                 return fs.existsSync('frontend'+p)?r.fulfill({path:'frontend'+p}):r.abort();
             }
             const headers={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,POST,OPTIONS'};
