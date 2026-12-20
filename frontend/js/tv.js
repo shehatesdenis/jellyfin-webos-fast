@@ -12,7 +12,7 @@ var tv = (function () {
             req.timeout = 20000;
             var device = window.FastTV ? 'Android TV' : 'LG webOS';
             var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
-                appInfo.deviceId + '", Version="1.4.1"';
+                appInfo.deviceId + '", Version="1.4.2"';
             if (current) auth += ', Token="' + current.AccessToken + '"';
             req.setRequestHeader('Authorization', auth);
             if (data) req.setRequestHeader('Content-Type', 'application/json');
@@ -151,7 +151,7 @@ var tv = (function () {
         var card = node('aside');
         card.className = 'authPair';
         card.innerHTML = '<strong><img src="assets/authentik.svg" alt="">Authentik</strong>' +
-            '<div class="qrSlot"></div><p>Отсканируйте QR-код телефоном, войдите в Authentik и подтвердите вход на телевизоре.</p>' +
+            '<div class="qrSlot"></div><p>Отсканируйте QR-код телефоном, войдите в Authentik и подтвердите подключение телевизора.</p>' +
             '<small aria-live="polite"></small>';
         var slot = card.querySelector('.qrSlot'), status = card.querySelector('small');
         var retry = btn('Обновить QR-код', begin);

@@ -559,7 +559,9 @@ function renderServerList(server_list) {
 
 function renderSingleServer(server_id, server) {
     var server_list = document.getElementById("serverlist");
-    var server_card = document.getElementById("server_" + server.Id);
+    var address = server.Address || server.baseurl;
+    if (!address) return;
+    var server_card = document.getElementById("server_" + server_id);
 
     if (!server_card) {
         server_card = document.createElement("li");
@@ -578,14 +580,14 @@ function renderSingleServer(server_id, server) {
     // Server URL
     var server_url = document.createElement("div");
     server_url.className = "server_card_url";
-    server_url.innerText = server.Address;
+    server_url.innerText = address;
     server_card.appendChild(server_url);
 
     // Button
     var btn = document.createElement("button");
     btn.innerText = "Подключиться";
     btn.type = "button";
-    btn.value = server.Address;
+    btn.value = address;
     btn.onclick = function () {
         var urlfield = document.getElementById("baseurl");
         urlfield.value = this.value;

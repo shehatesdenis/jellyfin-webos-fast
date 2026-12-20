@@ -13,7 +13,7 @@ const fs = require('node:fs');
         await page.route('**/*', async route => {
             const req = route.request(), u = new URL(req.url()), p = u.pathname;
             if (u.hostname === 'app.test') {
-                if (p.includes('webOSTV')) return route.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.4.1"}),service:{request:(uri,o)=>{if(o.method==="transport")o.onSuccess({configured:true,endpoints:{server:"server",jellyfin:"https://media.test",pairing:"https://signin.test",local:"https://media.test"}})}}}'});
+                if (p.includes('webOSTV')) return route.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.4.2"}),service:{request:(uri,o)=>{if(o.method==="transport")o.onSuccess({configured:true,endpoints:{server:"server",jellyfin:"https://media.test",pairing:"https://signin.test",local:"https://media.test"}})}}}'});
                 return fs.existsSync('frontend'+p) ? route.fulfill({path:'frontend'+p}) : route.abort();
             }
             const headers = {'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'};
