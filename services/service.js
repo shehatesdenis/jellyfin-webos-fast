@@ -167,15 +167,38 @@ discover.on("cancel", function (message) {
 var transport = service.register('transport');
 var profilePath = __dirname + '/local-profile.json';
 var fs = require('fs');
-var bridge, endpoints, waiting = [];
+var bridge, endpoints, waiting = [], activeProfile;
+service.register('updates', function (message) {
+    require('./updates').check(function (release) {
+        message.respond(release ? {returnValue:true,version:release.version,url:release.url,hash:release.hash} :
+            {returnValue:false,errorText:'Could not verify release'});
+    });
+});
+function profileFields(p) {
+    if (!p || !/^[a-f0-9]{32}$/.test(p.server) || typeof p.ca !== 'string' || p.ca.length > 32768 ||
+            !/^-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\r\n]+-----END CERTIFICATE-----\s*$/.test(p.ca) ||
+            ![p.pairHost,p.jellyfinHost].every(function (h) {
+                return typeof h === 'string' && /^[a-zA-Z0-9.-]{1,253}$/.test(h);
+            })) throw Error('Invalid profile');
+    return {server:p.server,pairHost:p.pairHost,jellyfinHost:p.jellyfinHost,ca:p.ca};
+}
 transport.on('request', function (message) {
-    if (!fs.existsSync(profilePath)) return message.respond({returnValue:true, configured:false});
+    var embedded = fs.existsSync(profilePath);
+    var saved = message.payload && message.payload.profile;
+    if (!embedded && !saved) return message.respond({returnValue:true, configured:false});
+    try {
+        var candidate = profileFields(embedded ? JSON.parse(fs.readFileSync(profilePath, 'utf8')) : saved);
+        if (activeProfile && JSON.stringify(candidate) !== JSON.stringify(activeProfile)) throw Error('Profile mismatch');
+        activeProfile = candidate;
+    } catch (ignore) {
+        return message.respond({returnValue:true, configured:false, invalidProfile:true});
+    }
     function respond(value) {
-        message.respond({returnValue:true, configured:true, subscribed:!!message.isSubscription, endpoints:value});
+        message.respond({returnValue:true, configured:true, subscribed:!!message.isSubscription, endpoints:value, profile:activeProfile});
     }
     if (endpoints) return respond(endpoints);
     waiting.push(respond);
-    if (!bridge) bridge = require('./transport')(JSON.parse(fs.readFileSync(profilePath, 'utf8')), function (value) {
+    if (!bridge) bridge = require('./transport')(activeProfile, function (value) {
         endpoints = value;
         waiting.splice(0).forEach(function (callback) { callback(value); });
     });

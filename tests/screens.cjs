@@ -27,14 +27,14 @@ function poster(i) {
         await page.route('**/*',r=>{
             const u=new URL(r.request().url()),p=u.pathname;
             if(u.host==='demo.test'){
-                if(p.includes('webOSTV'))return r.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.3.2"}),service:{request:(uri,o)=>o.onFailure&&o.onFailure()}}'});
+                if(p.includes('webOSTV'))return r.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.4.1"}),service:{request:(uri,o)=>o.onSuccess({configured:true,endpoints:{server:"demo",jellyfin:"https://library.example.org",local:"https://library.example.org",pairing:"https://login.example.org"}})}}'});
                 return fs.existsSync('frontend'+p)?r.fulfill({path:'frontend'+p}):r.abort();
             }
             const headers={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type','access-control-allow-methods':'GET,POST,OPTIONS'};
             if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
             const image=p.match(/Items\/(\d+)\/Images|\/(\d+)\.jpg/);
             if(image)return r.fulfill({headers,contentType:'image/svg+xml',body:poster(Number(image[1]||image[2]))});
-            const json=p==='/System/Info/Public'?{Id:'demo',ServerName:'Demo'}:
+            const json=p==='/pair/v1/new'?{ticket:'example'}:p==='/pair/v1/poll'?{pending:true}:p==='/System/Info/Public'?{Id:'demo',ServerName:'Demo'}:
                 p==='/Users/AuthenticateByName'?{User:{Id:'demo',Name:'Demo'},AccessToken:'fixture'}:
                 p.endsWith('/user-status')?{jellyseerrUserId:1}:
                 p.endsWith('/request')?{results:[7,9].map(n=>({status:2,type:'movie',requestedBy:{id:1},media:{tmdbId:n,status:3}}))}:
@@ -55,8 +55,9 @@ function poster(i) {
             await page.screenshot({path:'docs/screens/'+name+'.jpg',quality:90});
         }
         await page.goto('http://demo.test/index.html');
-        await page.locator('#baseurl').fill('https://library.example.org');
-        await page.locator('#connect').click();
+        await page.waitForFunction(()=>document.querySelector('.qrSlot img')?.naturalWidth>0);
+        await shot('login');
+        if (process.argv.includes('--login')) return;
         await page.getByRole('button',{name:'Войти',exact:true}).click();
         await page.waitForSelector('#queue .tile img');
         await page.locator('#fast header section button').focus();

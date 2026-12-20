@@ -185,6 +185,11 @@ function initServer() {
         var returning = navigation && navigation.type === navigation.TYPE_BACK_FORWARD;
         if (first_server.auto_connect && !returning) handleServerSelect();
         renderServerList(connected_servers);
+    } else if (transport.defaultServer()) {
+        // Only a trusted profile can supply an initial server.
+        document.querySelector('#baseurl').value = transport.defaultServer();
+        document.querySelector('#auto_connect').checked = true;
+        handleServerSelect();
     }
 }
 // Only remember server addresses, never credentials or tokens pasted into URLs.

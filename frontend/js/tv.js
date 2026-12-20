@@ -12,7 +12,7 @@ var tv = (function () {
             req.timeout = 20000;
             var device = window.FastTV ? 'Android TV' : 'LG webOS';
             var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
-                appInfo.deviceId + '", Version="1.3.2"';
+                appInfo.deviceId + '", Version="1.4.1"';
             if (current) auth += ', Token="' + current.AccessToken + '"';
             req.setRequestHeader('Authorization', auth);
             if (data) req.setRequestHeader('Content-Type', 'application/json');
@@ -121,7 +121,7 @@ var tv = (function () {
     function login(error) {
         var key = screen('Вход в Jellyfin', servers);
         var note = node('p', error || base);
-        if (transport.pairing(serverId)) btn('Войти через Authentik', function () { authentik(function () { login(); }); });
+        var paired = transport.pairing(serverId);
         btn('Быстрое подключение', function () { quick(); });
         var name = control('input');
         name.placeholder = 'Имя пользователя';
@@ -132,21 +132,52 @@ var tv = (function () {
         btn('Войти', function () {
             if (busy) return;
             busy = true;
+            cancelPending();
+            if (paired) hideCode();
             note.textContent = 'Вход…';
             api('/Users/AuthenticateByName', { Username: name.value, Pw: pw.value }).then(function (result) {
                 if (key === revision) enter(result);
             }, function (code) {
+                if (key !== revision) return;
                 busy = false;
+                if (paired) begin();
                 note.textContent = code === 401 ? 'Проверьте имя и пароль' : 'Ошибка подключения';
             });
             pw.value = '';
         });
         btn('Сменить сервер', servers);
+        btn('Обновления', function () { updateScreen(function () { login(); }); });
+        if (!paired) return;
+        var card = node('aside');
+        card.className = 'authPair';
+        card.innerHTML = '<strong><img src="assets/authentik.svg" alt="">Authentik</strong>' +
+            '<div class="qrSlot"></div><p>Отсканируйте QR-код телефоном, войдите в Authentik и подтвердите вход на телевизоре.</p>' +
+            '<small aria-live="polite"></small>';
+        var slot = card.querySelector('.qrSlot'), status = card.querySelector('small');
+        var retry = btn('Обновить QR-код', begin);
+        card.appendChild(retry);
+        function hideCode() {
+            slot.textContent = '';
+            status.textContent = '';
+            if (document.activeElement === retry) controls[0].focus();
+            retry.style.display = 'none';
+            if (controls[controls.length - 1] === retry) controls.pop();
+        }
+        function begin() {
+            if (busy) return;
+            hideCode();
+            startPairing(key, slot, status, function () {
+                retry.style.display = '';
+                controls.push(retry);
+            });
+        }
+        begin();
     }
 
     // The QR and the TV proof are separate. No Quick Connect calls on this path.
-    var cancelPairing;
+    var cancelPairing, generation = 0;
     function cancelPending() {
+        generation++;
         clearTimeout(poll);
         if (cancelPairing) {
             var cancel = cancelPairing;
@@ -157,9 +188,18 @@ var tv = (function () {
 
     function authentik(previous) {
         var key = screen('Вход через Authentik', previous);
-        var service = transport.pairing(serverId);
+
         var label = node('p', 'Создание одноразовой ссылки…');
         btn('Отмена', back);
+        startPairing(key, panel, label, function () {
+            btn('Повторить', function () { authentik(previous); }).focus();
+        });
+    }
+
+    function startPairing(key, target, label, retry) {
+        var service = transport.pairing(serverId), current = ++generation;
+        function stale() { return key !== revision || current !== generation; }
+        label.textContent = 'Готовим QR-код…';
         if (!service) {
             label.textContent = 'Для этого сервера не настроен сервис входа Jellyfin Fast.';
             return;
@@ -180,24 +220,24 @@ var tv = (function () {
             });
         }
         function fail() {
-            if (key !== revision) return;
+            if (stale()) return;
             cancelPending();
-            var img = panel.querySelector('img');
+            var img = target.querySelector('img');
             if (img) img.remove();
             label.textContent = 'Ссылка истекла или сервис входа недоступен.';
-            btn('Повторить', function () { authentik(previous); }).focus();
+            retry();
         }
         send('new', { server:serverId, device:appInfo.deviceId }).then(function (pair) {
             function cancel() { send('cancel', pair).catch(function () {}); }
-            if (key !== revision) return cancel();
+            if (stale()) return cancel();
             cancelPairing = cancel;
-            label.textContent = 'Отсканируйте QR-код на телефоне. Войдите в Authentik и подтвердите подключение устройства.';
-            node('p', service.origin + ' · Ссылка действует 5 минут').className = 'ssoLink';
-            showQr(service.origin + '/pair#' + pair.ticket, key);
+            if (!pair.ticket) return fail();
+            label.textContent = target === panel ? 'Отсканируйте QR-код телефоном и войдите в Authentik.' : 'Код действует 5 минут';
+            showQr(service.origin + '/pair#' + pair.ticket, target, stale, fail);
             function check() {
-                if (key !== revision) return;
+                if (stale()) return;
                 send('poll', pair).then(function (result) {
-                    if (key !== revision) return;
+                    if (stale()) return;
                     if (result.pending) poll = setTimeout(check, 2200);
                     else if (result.AccessToken && result.User && result.User.Id) {
                         cancelPairing = null;
@@ -209,19 +249,22 @@ var tv = (function () {
         }, fail);
     }
 
-    function showQr(link, key) {
+    function showQr(link, target, stale, fail) {
         function draw() {
-            if (key !== revision || typeof qrcode !== 'function') return;
+            if (stale()) return;
+            if (typeof qrcode !== 'function') return fail();
             var qr = qrcode(0, 'M');
             qr.addData(link);
             qr.make();
-            var image = node('img');
+            var image = document.createElement('img');
+            target.appendChild(image);
             image.alt = 'Вход на телефоне';
             image.src = qr.createDataURL(8, 32);
         }
         if (typeof qrcode === 'function') return draw();
         var script = document.createElement('script');
         script.onload = draw;
+        script.onerror = fail;
         script.src = 'vendor/qrcode.js';
         document.head.appendChild(script);
     }
@@ -281,7 +324,7 @@ var tv = (function () {
     }
 
     function fullWeb() {
-        if (window.FastTV) { window.FastTV.web(base + '/web/'); return; }
+        if (window.FastTV) { window.FastTV.web(url('/web/index.html')); return; }
         var original = session;
         getTextToInject(function (bundle) {
             if (session !== original) return;
@@ -296,10 +339,56 @@ var tv = (function () {
         });
     }
 
+    function updateScreen(previous) {
+        var key = screen('Обновления', previous);
+        node('p', (window.FastTV ? 'Android TV' : 'webOS') + '  ·  Jellyfin Fast ' + appInfo.appVersion);
+        var status = node('p', 'Проверяем подписанный список версий…');
+        var action = btn('Назад', previous);
+        function retry(text) {
+            status.textContent = text;
+            action.textContent = 'Проверить ещё раз';
+            action.onclick = function () { updateScreen(previous); };
+        }
+        function report(r) {
+            if (key !== revision) return;
+            if (r.busy) return retry('Проверка или установка уже запущена.');
+            if (r.error) return retry('Не удалось получить или проверить обновление. Проверьте сеть и дату на устройстве.');
+            if (r.profileError) return retry('Не удалось сохранить профиль. Обновление остановлено.');
+            if (r.manual) {
+                status.textContent = 'Для установки нужен Homebrew Channel. Можно установить IPK поверх текущей версии через webOS Dev Manager.';
+                node('p','github.com/shehatesdenis/jellyfin-webos-fast/releases/latest').className = 'ssoLink';
+                return;
+            }
+            if (r.permission) return retry('Разрешите установку из Jellyfin Fast в настройках Android, затем повторите проверку.');
+            if (r.installer) return retry('Подтвердите обновление в системном окне Android.');
+            if (r.installed) { status.textContent = 'Обновление установлено. Откройте приложение заново.'; return; }
+            if (typeof r.progress === 'number') {
+                status.textContent = 'Загрузка и проверка пакета… ' + (r.progress ? r.progress + '%' : '');
+                return;
+            }
+            if (!updates.newer(r.version, appInfo.appVersion)) return retry('Установлена актуальная версия.');
+            if (!transport.canUpgrade()) return report({profileError:true});
+            status.textContent = 'Доступна версия ' + r.version + '. Обновление сохранит сервер, вход и настройки профиля.';
+            node('p','Во время установки приложение закроется. Не удаляйте текущую версию.');
+            btn('Установить ' + r.version, function () {
+                this.disabled = true;
+                action.focus();
+                status.textContent = 'Подготовка обновления…';
+                updates.install(r,report);
+            });
+        }
+        updates.check(report);
+    }
+
+    function serverUpdates() {
+        updateScreen(close);
+    }
+
     function settings() {
         screen(session.name);
         node('p', base);
         btn('К каталогу', close);
+        btn('Обновления', function () { updateScreen(settings); });
         if (transport.pairing(serverId)) btn('Войти через Authentik', function () { authentik(settings); });
         btn('Jellyfin Web · полный интерфейс', fullWeb);
         function artworkLabel() {
@@ -526,6 +615,6 @@ var tv = (function () {
         }, failed(key, reload));
     }
 
-    return { connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
+    return { serverUpdates:serverUpdates, connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
         credentials: function () { return session; } };
 }());
