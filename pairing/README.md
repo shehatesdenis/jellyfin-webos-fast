@@ -25,6 +25,6 @@ cd android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Open the configured Jellyfin HTTPS URL on the TV. Select **Войти через Authentik**, scan the QR with a phone that trusts the certificate and confirm your device. Quick Connect and password login remain available separately.
+On first launch the private Android build connects to the configured Jellyfin HTTPS URL automatically. Later launches respect the saved server and auto-connect preference. The public APK starts with an empty address. Select **Войти через Authentik**, scan the QR with a phone that trusts the certificate and confirm your device. Quick Connect and password login remain available separately.
 
 Only the two exact hosts use the supplied CA. Other HTTPS connections use system trust. The private APK contains the hostnames, server ID and public CA certificate. Keep it private. Do not put credentials, private keys or session data in the profile. For a public build run a clean build without the property and verify that the generated profile is null and no CA file is present.

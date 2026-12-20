@@ -30,5 +30,6 @@ var transport = (function () {
         return null;
     }
     function canonical(address, id) { return match(id) ? config.jellyfin : address; }
-    return { init: init, resolve: resolve, pairing: pairing, canonical: canonical };
+    function defaultServer() { return config && config.jellyfin; }
+    return { defaultServer: defaultServer, init: init, resolve: resolve, pairing: pairing, canonical: canonical };
 }());
