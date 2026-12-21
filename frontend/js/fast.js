@@ -425,17 +425,37 @@ var fastMenu = (function () {
         requested(token,true);
     }
 
+    function episodeTime(item) {
+        var date = item.UserData && item.UserData.LastPlayedDate;
+        if (!date) return 0;
+        var time = Date.parse(date);
+        return isNaN(time) ? 0 : time;
+    }
+
     function mergeContinue(resumeItems, nextUpItems) {
-        var result = [], seenSeries = {}, i, item;
+        var result = [], bySeries = {}, i, item, existing;
         for (i = 0; i < resumeItems.length; i++) {
             item = resumeItems[i];
-            if (item.SeriesId) seenSeries[item.SeriesId] = true;
-            result.push(item);
+            if (!item.SeriesId) {
+                result.push(item);
+                continue;
+            }
+            existing = bySeries[item.SeriesId];
+            if (!existing) {
+                bySeries[item.SeriesId] = {index: result.length, time: episodeTime(item)};
+                result.push(item);
+            } else {
+                var time = episodeTime(item);
+                if (time > existing.time) {
+                    existing.time = time;
+                    result[existing.index] = item;
+                }
+            }
         }
         for (i = 0; i < nextUpItems.length; i++) {
             item = nextUpItems[i];
-            if (item.SeriesId && seenSeries[item.SeriesId]) continue;
-            if (item.SeriesId) seenSeries[item.SeriesId] = true;
+            if (item.SeriesId && bySeries[item.SeriesId]) continue;
+            if (item.SeriesId) bySeries[item.SeriesId] = {index: result.length, time: 0};
             item._nextUp = true;
             result.push(item);
         }
