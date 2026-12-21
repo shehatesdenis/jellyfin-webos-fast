@@ -176,11 +176,25 @@ var fastMenu = (function () {
             if (/^\/[\w.-]+$/.test(item.posterPath)) url = 'https://image.tmdb.org/t/p/w185' + item.posterPath;
         } else {
             title = item.SeriesName || item.Name;
-            meta = item.SeriesName ? item.Name : (item.Type === 'Series' ? 'Сериал' : 'Фильм') + ' ' + (item.ProductionYear || '');
+            if (item.SeriesName) {
+                var code = '';
+                if (typeof item.ParentIndexNumber === 'number' && typeof item.IndexNumber === 'number') {
+                    code = 'S' + item.ParentIndexNumber + 'E' + item.IndexNumber + ' · ';
+                }
+                meta = code + item.Name;
+            } else {
+                meta = (item.Type === 'Series' ? 'Сериал' : 'Фильм') + ' ' + (item.ProductionYear || '');
+            }
             var percent = item.UserData && item.UserData.PlayedPercentage;
             if (percent) meta = Math.round(percent) + '% · ' + meta;
+            else if (item._nextUp) meta = 'Далее · ' + meta;
             var tag = item.ImageTags && item.ImageTags.Primary;
-            if (tag) url = tv.url('/Items/' + item.Id + '/Images/Primary?maxWidth=240&maxHeight=320&quality=80&tag=' + encodeURIComponent(tag));
+            var imageId = item.Id;
+            if ((!tag || item._nextUp) && item.SeriesId && item.SeriesPrimaryImageTag) {
+                tag = item.SeriesPrimaryImageTag;
+                imageId = item.SeriesId;
+            }
+            if (tag) url = tv.url('/Items/' + imageId + '/Images/Primary?maxWidth=240&maxHeight=320&quality=80&tag=' + encodeURIComponent(tag));
         }
         if (remote && url) {
             tile.dataset.path = item.posterPath;
@@ -411,6 +425,53 @@ var fastMenu = (function () {
         requested(token,true);
     }
 
+    function mergeContinue(resumeItems, nextUpItems) {
+        var result = [], seenSeries = {}, i, item;
+        for (i = 0; i < resumeItems.length; i++) {
+            item = resumeItems[i];
+            if (item.SeriesId) seenSeries[item.SeriesId] = true;
+            result.push(item);
+        }
+        for (i = 0; i < nextUpItems.length; i++) {
+            item = nextUpItems[i];
+            if (item.SeriesId && seenSeries[item.SeriesId]) continue;
+            if (item.SeriesId) seenSeries[item.SeriesId] = true;
+            item._nextUp = true;
+            result.push(item);
+        }
+        return result;
+    }
+
+    function continueWatching(token) {
+        var s = sources[0];
+        var suffix = '&userId=' + encodeURIComponent(user) + '&limit=50&enableImageTypes=Primary&imageTypeLimit=1';
+        var results = [null, null], done = [false, false];
+        function fetchPart(path, index) {
+            var request = fetchExtra(path);
+            var timeout = setTimeout(function () { finish(null); request.abort(); }, 15000);
+            function finish(data) {
+                if (token !== generation || done[index]) return;
+                clearTimeout(timeout);
+                done[index] = true;
+                results[index] = data && Array.isArray(data.Items) ? data.Items : null;
+                if (!done[0] || !done[1]) return;
+                s.pending = false;
+                if (!results[0] && !results[1]) {
+                    s.error = 'Jellyfin недоступен';
+                } else {
+                    s.list = mergeContinue(results[0] || [], results[1] || []);
+                    s.more = false;
+                }
+                var focused = Array.prototype.indexOf.call(footer.children, document.activeElement);
+                render();
+                if (focused >= 0) (footer.children[focused] || grid.firstChild || input).focus();
+            }
+            request.then(finish, function () { finish(null); });
+        }
+        fetchPart('/UserItems/Resume?mediaTypes=Video' + suffix, 0);
+        fetchPart('/Shows/NextUp?enableResumable=false' + suffix, 1);
+    }
+
     function cancelLists() {
         stopExtra();
         if (!sources) return;
@@ -481,11 +542,15 @@ var fastMenu = (function () {
             s.request = request;
             request.then(finish, function () { finish(null); });
         }
+        if (mode === 1) {
+            continueWatching(token);
+            return;
+        }
         if (mode === 6) {
             fetchList(proxy + '/discover/trending?page=' + (page + 1), 1);
             return;
         }
-        var path = mode === 1 ? '/UserItems/Resume?mediaTypes=Video' : '/Items?recursive=true&includeItemTypes=' +
+        var path = '/Items?recursive=true&includeItemTypes=' +
             (mode === 2 ? 'Movie' : mode === 3 ? 'Series' : 'Movie,Series');
 
         if (mode === 2 || mode === 3 || mode === 4) path += '&sortBy=' +
