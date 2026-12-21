@@ -51,14 +51,16 @@ var player = (function () {
         var segments = [], activeSegment;
         var session = tv.credentials();
         var position = start;
-        function send(suffix, failed) {
-            if (!info || !source || !session) return;
-            tv.api('/Sessions/Playing' + suffix, {
+        function playbackState(failed) {
+            return {
                 ItemId: item.Id, MediaSourceId: source.Id, PlaySessionId: info.PlaySessionId,
                 PlayMethod: direct ? 'DirectPlay' : 'Transcode', PositionTicks: position,
                 AudioStreamIndex: audio, SubtitleStreamIndex: sub, IsPaused: video.paused,
                 CanSeek: true, Failed: !!failed
-            }).catch(function () {});
+            };
+        }
+        function reportState(suffix) {
+            tv.api('/Sessions/Playing' + suffix, playbackState(false)).catch(function () {});
         }
         function finish(error) {
             if (!alive) return;
@@ -67,13 +69,20 @@ var player = (function () {
             clearTimeout(timer);
             clearInterval(report);
             clearTimeout(fade);
-            if (source) send('/Stopped', error);
+            var stopState = source && playbackState(error);
+            function saveStop() { return tv.api('/Sessions/Playing/Stopped', stopState); }
+            var stopped = stopState && saveStop();
             video.onerror = video.onpause = video.onplaying = null;
             video.pause();
             video.removeAttribute('src');
             video.load();
             overlay.parentNode.removeChild(overlay);
-            done(error, position);
+            if (error || !stopped) {
+                if (stopped) stopped.catch(function () {});
+                return done(error, position);
+            }
+            stopped.then(function () { done(false, position); },
+                function () { done(false, position, saveStop); });
         }
         current = function () { finish(false); };
         function show() {
@@ -144,15 +153,18 @@ var player = (function () {
             clearTimeout(timer);
             if (!started) {
                 started = true;
-                send('');
-                report = setInterval(function () { if (!video.paused) send('/Progress'); }, 10000);
-            } else send('/Progress');
+                reportState('');
+                report = setInterval(function () { if (!video.paused) reportState('/Progress'); }, 10000);
+            } else reportState('/Progress');
             updateSkip();
             show();
         };
-        video.onpause = function () { if (started) { send('/Progress'); show(); } };
-        video.onseeked = function () { if (alive && started) { position = Math.round(video.currentTime * 1e7); updateSkip(); send('/Progress'); } };
-        video.onended = function () { position = item.RunTimeTicks || position; finish(false); };
+        video.onpause = function () { if (alive && started && !video.ended) { reportState('/Progress'); show(); } };
+        video.onseeked = function () { if (alive && started) { position = Math.round(video.currentTime * 1e7); updateSkip(); reportState('/Progress'); } };
+        video.onended = function () {
+            position = item.RunTimeTicks || Math.round(video.currentTime * 1e7) || position;
+            finish(false);
+        };
         video.onerror = function () { finish(true); };
         timer = setTimeout(function () { finish(true); }, 45000);
         tv.api('/MediaSegments/' + encodeURIComponent(item.Id)).then(function (data) {

@@ -432,6 +432,13 @@ var fastMenu = (function () {
         return isNaN(time) ? 0 : time;
     }
 
+    function isLaterEpisode(candidate, episode) {
+        var season = candidate.ParentIndexNumber, currentSeason = episode.ParentIndexNumber;
+        if (!(season > 0) || !(currentSeason > 0)) return false;
+        return season > currentSeason || (season === currentSeason &&
+            candidate.IndexNumber > (episode.IndexNumberEnd || episode.IndexNumber));
+    }
+
     function mergeContinue(resumeItems, nextUpItems) {
         var result = [], bySeries = {}, i, item, existing;
         for (i = 0; i < resumeItems.length; i++) {
@@ -454,7 +461,14 @@ var fastMenu = (function () {
         }
         for (i = 0; i < nextUpItems.length; i++) {
             item = nextUpItems[i];
-            if (item.SeriesId && bySeries[item.SeriesId]) continue;
+            existing = item.SeriesId && bySeries[item.SeriesId];
+            if (existing) {
+                if (!result[existing.index]._nextUp && isLaterEpisode(item, result[existing.index])) {
+                    item._nextUp = true;
+                    result[existing.index] = item;
+                }
+                continue;
+            }
             if (item.SeriesId) bySeries[item.SeriesId] = {index: result.length, time: 0};
             item._nextUp = true;
             result.push(item);
@@ -658,5 +672,12 @@ var fastMenu = (function () {
         }
     }
 
-    return { start: start, stop: stop };
+    function refreshContinue() {
+        if (!root || mode !== 1) return false;
+        nav.children[2].focus();
+        load();
+        return true;
+    }
+
+    return { start: start, stop: stop, refreshContinue: refreshContinue };
 }());

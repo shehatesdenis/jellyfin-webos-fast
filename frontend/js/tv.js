@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 var tv = (function () {
     'use strict';
-    var base, serverId, session, storageKey, panel, controls, back, origin, revision = 0, poll;
+    var base, serverId, session, storageKey, panel, controls, back, origin, revision = 0, poll, playbackChanged;
     function url(path) { return transport.resolve(base + path); }
 
     function api(path, data, method) {
@@ -12,7 +12,7 @@ var tv = (function () {
             req.timeout = 20000;
             var device = window.FastTV ? 'Android TV' : 'LG webOS';
             var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
-                appInfo.deviceId + '", Version="1.4.2"';
+                appInfo.deviceId + '", Version="' + appInfo.appVersion + '"';
             if (current) auth += ', Token="' + current.AccessToken + '"';
             req.setRequestHeader('Authorization', auth);
             if (data) req.setRequestHeader('Content-Type', 'application/json');
@@ -88,6 +88,10 @@ var tv = (function () {
         cancelPending();
         if (panel) panel.parentNode.removeChild(panel);
         panel = null;
+        if (playbackChanged) {
+            playbackChanged = false;
+            if (fastMenu.refreshContinue()) return;
+        }
         if (origin && document.body.contains(origin)) origin.focus();
     }
 
@@ -564,12 +568,34 @@ var tv = (function () {
             if (item.Type === 'Series') {
                 btn('Сезоны и серии', function () { listing(item, null, 0, reload); }).focus();
             } else {
-                var subtitle = -1, problem = node('p');
+                var subtitle = -1, problem = node('p'), playing = false;
                 function play(start, force) {
+                    if (playing) return;
+                    playing = true;
                     problem.textContent = 'Подготовка видео…';
-                    player.play(item, start, selection.audio, subtitle, force, function (error, ticks) {
+                    player.play(item, start, selection.audio, subtitle, force, function (error, ticks, saveStop) {
                         if (revision !== key) return;
-                        if (!error) return reload();
+                        function saved() {
+                            playbackChanged = true;
+                            reload();
+                        }
+                        if (saveStop) {
+                            problem.textContent = 'Jellyfin не подтвердил сохранение просмотра';
+                            var retry = btn('Сохранить просмотр', function () {
+                                retry.disabled = true;
+                                saveStop().then(function () {
+                                    if (revision === key) saved();
+                                }, function () {
+                                    if (revision !== key) return;
+                                    retry.disabled = false;
+                                    retry.focus();
+                                });
+                            });
+                            retry.focus();
+                            return;
+                        }
+                        playing = false;
+                        if (!error) return saved();
                         problem.textContent = 'Не удалось воспроизвести видео';
                         if (!force) btn('Попробовать через сервер', function () { play(ticks, true); }).focus();
                     });

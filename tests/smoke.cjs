@@ -7,7 +7,8 @@ const fs = require('node:fs');
         const page = await browser.newPage({viewport:{width:1920,height:1080}});
         page.setDefaultTimeout(4500);
         const errors = [], calls = [];
-        let authorized = false, downloaded = false;
+        let authorized = false, downloaded = false, stoppedAttempts = 0;
+        let finishedEpisode = false;
         page.on('pageerror', err => { errors.push(err.message); console.error(err.message); });
         const item = { Id:'a', Name:'Тест', Type:'Movie', UserData:{ PlaybackPositionTicks:20000000 }, RunTimeTicks:250000000 };
         await page.route('**/*', async route => {
@@ -20,6 +21,10 @@ const fs = require('node:fs');
             if (req.method()==='OPTIONS') return route.fulfill({headers:{...headers,'access-control-allow-headers':'Authorization,Content-Type'},status:204});
             calls.push([p,req.postData()]);
             let json;
+            const episode = (id, season, number, userData) => ({
+                Id:id, Type:'Episode', Name:id, SeriesId:'series', SeriesName:'Сериал A',
+                ParentIndexNumber:season, IndexNumber:number, UserData:userData
+            });
             if(p==='/System/Info/Public') json={Id:'server',ServerName:'Test'};
             else if(p==='/pair/v1/new') json={ticket:'fixture',secret:'private-fixture'};
             else if(p==='/pair/v1/poll') json=authorized ? {User:{Id:'me',Name:'Test'},AccessToken:'test'} : {pending:true};
@@ -28,6 +33,19 @@ const fs = require('node:fs');
             else if(p==='/QuickConnect/Connect') json={Authenticated:authorized};
             else if(p==='/Users/AuthenticateByName'||p==='/Users/AuthenticateWithQuickConnect') json={User:{Id:'me',Name:'Test'},AccessToken:'test'};
             else if(p==='/Users/Me') json={Id:'me',Name:'Test'};
+            else if(p==='/UserItems/Resume') {
+                const old = episode('old',2,3,{LastPlayedDate:'2026-12-19',PlayedPercentage:30});
+                const latest = episode('ep2',3,3,{LastPlayedDate:'2026-12-20',PlayedPercentage:65});
+                json={Items:finishedEpisode ? [old] : [old, latest]};
+            }
+            else if(p==='/Shows/NextUp') json={Items:[
+                finishedEpisode ? episode('next',3,4) : episode('ep2',3,3)
+            ]};
+            else if(p==='/Sessions/Playing/Stopped') {
+                if (stoppedAttempts++ === 0) return route.fulfill({status:503,headers});
+                if (JSON.parse(req.postData()).ItemId === 'ep2') finishedEpisode = true;
+                return route.fulfill({status:204,headers});
+            }
             else if(p==='/Items' && u.searchParams.get('includeItemTypes')==='Series') json={Items:[{Id:'series',Name:'Сериал A',Type:'Series'}],TotalRecordCount:1};
             else if(p==='/Items/series') json={Id:'series',Name:'Сериал A',Type:'Series'};
             else if(p==='/Shows/series/Seasons') json={Items:[{Id:'season',Name:'Сезон 1'}]};
@@ -40,6 +58,7 @@ const fs = require('node:fs');
                 const b={Type:'Audio',Index:first?8:2,Title:'Студия Б',Language:'rus',DisplayTitle:'Русский AC3 5.1'};
                 json={...item,Id:p.split('/').pop(),Type:'Episode',SeriesId:'series',ParentIndexNumber:first?1:2,
                     MediaStreams:first?[a,b]:p.endsWith('3')?[b]:[b,a]};
+                if (finishedEpisode && p.endsWith('2')) json.UserData={Played:true,PlaybackPositionTicks:0};
             }
             else if(p==='/Items' && u.searchParams.has('searchTerm')) json={Items:[],TotalRecordCount:0};
             else if(p==='/Items') json={Items:Array.from({length:12},(_,i)=>({...item,Name:'Фильм '+i})),TotalRecordCount:26};
@@ -54,7 +73,7 @@ const fs = require('node:fs');
                 {Type:'Audio',Index:7,Title:'Студия Б'}
             ]}]};
             else if(p==='/Items/a/PlaybackInfo'||p==='/Items/ep2/PlaybackInfo') json={MediaSources:[{Id:'a',SupportsDirectPlay:true,TranscodingUrl:'/Videos/a/stream?audio=7'}],PlaySessionId:'s'};
-            else if(p==='/Videos/a/stream') {
+            else if(p==='/Videos/a/stream'||p==='/Videos/ep2/stream') {
                 const file=fs.readFileSync('build/test.mp4');
                 const start=Number((req.headers().range||'').match(/bytes=(\d+)/)?.[1]||0);
                 return route.fulfill({status:206,body:file.subarray(start),contentType:'video/mp4',
@@ -153,6 +172,8 @@ const fs = require('node:fs');
         await key('ArrowRight');
         await page.waitForFunction(()=>document.querySelector('video')?.currentTime>11);
         await key('Escape');
+        await page.getByText('Jellyfin не подтвердил сохранение просмотра').waitFor();
+        await click('Сохранить просмотр');
         await page.getByText(/Продолжить ·/).waitFor();
         await page.getByText(chosen,{exact:true}).waitFor();
         await key('Escape');
@@ -167,11 +188,25 @@ const fs = require('node:fs');
         await page.getByText('Заявка отправлена',{exact:true}).waitFor();
         assert.equal(calls.filter(([p,body])=>p.endsWith('/request') && body).length,1);
         assert(calls.find(([p])=>p==='/Sessions/Playing/Stopped'));
+        const [failedStop, retriedStop] = calls.filter(([p])=>p==='/Sessions/Playing/Stopped');
+        assert.deepEqual(failedStop, retriedStop);
         await key('Escape');
         await click('Главная');
         await page.locator('#queue .tile').filter({hasText:'Дюна'}).waitFor();
         await click('Seerr');
         await page.locator('.tile').filter({hasText:'Дюна'}).waitFor();
+        await click('Продолжить');
+        await page.locator('.tile').filter({hasText:'65% · S3E3'}).waitFor();
+        await page.locator('.tile').filter({hasText:'S3E3'}).click();
+        await page.getByText(/Продолжить ·/).click();
+        await page.waitForFunction(()=>document.querySelector('video')?.currentTime>2.1);
+        await page.evaluate(()=>document.querySelector('video').onended());
+        await page.getByRole('button',{name:'Отметить непросмотренным',exact:true}).waitFor();
+        assert.equal(JSON.parse(calls.filter(([p])=>p==='/Sessions/Playing/Stopped').at(-1)[1]).PositionTicks, item.RunTimeTicks);
+        await key('Escape');
+        await page.locator('.tile').filter({hasText:'Далее · S3E4'}).waitFor();
+        assert.equal(await page.locator('article .tile').count(),1);
+        finishedEpisode = false;
         await click('Сериалы');
         await page.locator('.tile').first().click();
         await click('Сезоны и серии');
@@ -193,7 +228,7 @@ const fs = require('node:fs');
         const skip = page.locator('#cinema button');
         await skip.waitFor({state:'visible'});
         assert.equal(await skip.textContent(),'Пропустить интро ↑');
-        assert.equal(JSON.parse(calls.find(([p])=>p==='/Items/ep2/PlaybackInfo')[1]).AudioStreamIndex,8);
+        assert.equal(JSON.parse(calls.filter(([p])=>p==='/Items/ep2/PlaybackInfo').at(-1)[1]).AudioStreamIndex,8);
         await key('Space');
         await page.waitForFunction(()=>document.querySelector('video').paused);
         await key('ArrowUp');
