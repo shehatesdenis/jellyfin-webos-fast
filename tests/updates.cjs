@@ -4,6 +4,15 @@ const vm = require('node:vm');
 const release = require('../services/updates');
 const feed = fs.readFileSync('updates.json','utf8');
 const item = release.decode(feed);
+const opts = release.requestOptions();
+assert.equal(opts.hostname,'raw.githubusercontent.com');
+assert.equal(opts.servername,'raw.githubusercontent.com');
+assert.equal(opts.port,443);
+assert.equal(opts.rejectUnauthorized,true);
+assert.equal(opts.agent,false);
+if (fs.existsSync('/etc/ssl/cert.pem') || fs.existsSync('/etc/ssl/certs/ca-certificates.crt')) {
+    assert(typeof opts.ca === 'string' && opts.ca.includes('BEGIN CERTIFICATE'));
+}
 assert.equal(item.version,require('../frontend/appinfo.json').version);
 const altered = JSON.parse(feed);
 altered.payload += ' ';

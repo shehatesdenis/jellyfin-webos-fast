@@ -1,10 +1,48 @@
 // SPDX-License-Identifier: MPL-2.0
 'use strict';
 var crypto = require('crypto');
+var fs = require('fs');
 var https = require('https');
-var key = require('fs').readFileSync(__dirname + '/update-public.pem.txt', 'utf8');
+var key = fs.readFileSync(__dirname + '/update-public.pem.txt', 'utf8');
 var repo = 'shehatesdenis/jellyfin-webos-fast';
-var endpoint = 'https://raw.githubusercontent.com/' + repo + '/main/updates.json';
+var host = 'raw.githubusercontent.com';
+var feedPath = '/' + repo + '/main/updates.json';
+var systemCaPaths = [
+    '/etc/ssl/certs/ca-certificates.crt',
+    '/etc/pki/tls/certs/ca-bundle.crt',
+    '/etc/ssl/ca-bundle.pem',
+    '/etc/ssl/cert.pem'
+];
+var cachedSystemCa;
+
+function loadSystemCa() {
+    if (cachedSystemCa !== undefined) return cachedSystemCa;
+    cachedSystemCa = null;
+    for (var i = 0; i < systemCaPaths.length; i++) {
+        try {
+            var pem = fs.readFileSync(systemCaPaths[i], 'utf8');
+            if (pem && pem.indexOf('BEGIN CERTIFICATE') !== -1) {
+                cachedSystemCa = pem;
+                break;
+            }
+        } catch (ignore) { /* try next system CA bundle */ }
+    }
+    return cachedSystemCa;
+}
+
+function requestOptions() {
+    var options = {
+        hostname: host,
+        servername: host,
+        port: 443,
+        path: feedPath,
+        agent: false,
+        rejectUnauthorized: true
+    };
+    var ca = loadSystemCa();
+    if (ca) options.ca = ca;
+    return options;
+}
 
 function decode(envelope) {
     var signed = JSON.parse(envelope);
@@ -20,7 +58,7 @@ function decode(envelope) {
 function check(done) {
     var sent = false;
     function finish(data) { if (!sent) { sent = true; done(data); } }
-    var req = https.get(endpoint, function (res) {
+    var req = https.get(requestOptions(), function (res) {
         if (res.statusCode !== 200) { res.resume(); return finish(null); }
         var body = '';
         res.setEncoding('utf8');
@@ -36,4 +74,4 @@ function check(done) {
     req.setTimeout(12000, function () { req.abort(); finish(null); });
     req.on('error', function () { finish(null); });
 }
-module.exports = {check:check, decode:decode};
+module.exports = {check:check, decode:decode, requestOptions:requestOptions};
