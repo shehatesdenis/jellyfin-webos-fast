@@ -7,7 +7,7 @@
 **A lightweight Jellyfin client for LG webOS**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v1.4.3/org.jellyfin.webos.fast_1.4.3_all.ipk) · [Android TV](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/android-tv) · [Русская инструкция](FAST.md) · [Authentik setup](pairing/README.md)
+[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v1.6.0/org.jellyfin.webos.fast_1.6.0_all.ipk) · [Android TV](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/android-tv) · [Русская инструкция](FAST.md) · [Authentik setup](pairing/README.md)
 
 </div>
 
@@ -39,7 +39,7 @@ The catalogue and player run locally. Only twelve cards are on screen, and a sin
 
 ## Install on your TV or projector
 
-1. Download the file ending in `_all.ipk` from [the webOS release](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/tag/v1.4.3). The source archives are for developers.
+1. Download the file ending in `_all.ipk` from [the webOS release](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/tag/v1.6.0). The source archives are for developers.
 2. On a stock device, follow [LG’s Developer Mode guide](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app). Pair your device with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) and install the downloaded IPK. If you already manage a rooted device, use your existing IPK installer.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
