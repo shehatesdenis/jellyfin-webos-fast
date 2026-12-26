@@ -24,8 +24,10 @@ function profileFields(p, testing) {
                 !/^-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\r\n]+-----END CERTIFICATE-----\s*$/.test(ca)) throw Error('ca');
         tls.createSecureContext({ca:ca});
     }
-    if (!/^(system|auto|strict)$/.test(mode) || (mode !== 'system' && !dns)) throw Error('dns');
-    if (dns) {
+    if (!/^(system|auto|strict|udp)$/.test(mode) || (mode !== 'system' && !dns)) throw Error('dns');
+    if (mode === 'udp') {
+        if (!net.isIPv4(dns)) throw Error('dns');
+    } else if (dns && !(mode === 'system' && net.isIPv4(dns))) {
         var target = url.parse(dns);
         if (dns.length > 1024 || target.protocol !== 'https:' || !host(target.hostname) ||
                 target.auth || target.hash || target.search || (target.port && +target.port > 65535)) throw Error('dns');
@@ -67,7 +69,31 @@ function answer(packet, query) {
     throw Error('dns');
 }
 
+// Plain DNS is an explicit choice, never a downgrade from HTTPS.
+function udp(server, host, done) {
+    var socket = require('dgram').createSocket('udp4'), body = question(host);
+    require('crypto').randomBytes(2).copy(body, 0);
+    var timer = setTimeout(function () { finish(); }, 3200);
+    function finish(value) {
+        if (!timer) return;
+        clearTimeout(timer);
+        timer = null;
+        try { socket.close(); } catch (ignore) { /* bind failed */ }
+        done(value);
+    }
+    socket.on('error', function () { finish(); });
+    socket.on('message', function (packet, remote) {
+        if (remote.address !== server || remote.port !== 53 || packet.length < 12 ||
+                packet.readUInt16BE(0) !== body.readUInt16BE(0)) return;
+        var result;
+        try { result = answer(packet, body); } catch (ignore) { /* invalid DNS message */ }
+        finish(result);
+    });
+    socket.send(body, 0, body.length, 53, server, function (err) { if (err) finish(); });
+}
+
 function resolve(profile, host, done) {
+    if (profile.dnsMode === 'udp') return udp(profile.dns, host, done);
     var target = url.parse(profile.dns), body = question(host), finished = false;
     function finish(value) {
         if (finished) return;
@@ -111,7 +137,7 @@ function client(profile) {
         pending[host] = [callback];
         resolve(profile, host, function (result) {
             var ip = result ? result.ip : profile.dnsMode === 'auto' ? host : null;
-            cache[host] = {ip:ip, expires:Date.now() + (result ? result.ttl : 30) * 1000};
+            cache[host] = {ip:ip, expires:Date.now() + (result ? result.ttl : ip ? 30 : 3) * 1000};
             var callbacks = pending[host];
             delete pending[host];
             callbacks.forEach(function (cb) { cb(ip); });
