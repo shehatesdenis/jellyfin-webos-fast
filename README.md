@@ -7,7 +7,7 @@
 **A lightweight Jellyfin client for Android TV and Google TV**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.4.3/Jellyfin-Fast-Android-TV-1.4.3.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
+[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.6.0/Jellyfin-Fast-Android-TV-1.6.0.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
 
 </div>
 
@@ -40,7 +40,7 @@ The same local catalogue powers the webOS and Android TV editions. It keeps twel
 ## Install on Android TV
 
 1. Download the signed APK above. This preview targets TVs running Android 7.0 or later with an up-to-date Android System WebView. The package ID is `org.jellyfin.fasttv`.
-2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.4.3.apk`.
+2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.6.0.apk`.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
 
