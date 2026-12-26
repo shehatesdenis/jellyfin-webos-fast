@@ -8,6 +8,8 @@ const opts = release.requestOptions();
 assert.equal(opts.hostname,'raw.githubusercontent.com');
 assert.equal(opts.servername,'raw.githubusercontent.com');
 assert.equal(opts.port,443);
+assert.equal(opts.path,'/shehatesdenis/jellyfin-fast/main/updates.json');
+assert.equal(item.url, `https://github.com/shehatesdenis/jellyfin-fast/releases/download/v${item.version}/org.jellyfin.webos.fast_${item.version}_all.ipk`);
 assert.equal(opts.rejectUnauthorized,true);
 assert.equal(opts.agent,false);
 assert(Array.isArray(opts.ca) && opts.ca.length);

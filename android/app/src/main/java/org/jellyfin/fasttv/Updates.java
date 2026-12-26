@@ -18,7 +18,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class Updates {
-    private static final String REPO = "shehatesdenis/jellyfin-webos-fast";
+    private static final String REPO = "shehatesdenis/jellyfin-fast";
     private static final String FEED = "https://raw.githubusercontent.com/" + REPO + "/main/updates.json";
     private final Activity activity;
     private final Executor io;
