@@ -38,8 +38,9 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
                 assert(await page.locator('#auto_connect').isChecked());
                 const events = await page.evaluate(async () => {
                     const log = [];
+                    let ticket;
                     Object.assign(FastTV, {
-                        play(id) { window.androidPlayback(id,'playing',1000,25000); },
+                        play(id) { ticket=id; window.androidPlayback(id,'playing',1000,25000); },
                         caption() {}, pause() {}, stop() {},
                         skipLabel(label) { log.push(label); },
                         seek(id,ms) { log.push(ms); window.androidPlayback(id,'seeked',ms,25000); }
@@ -47,20 +48,36 @@ const profile = {server:'demo',jellyfin:'https://library.test',local:'https://li
                     window.tv = {
                         credentials:()=>({id:'demo',AccessToken:'test'}),
                         url:p=>p,
+                        episodeQueue:async ()=>['ep1','ep2'],
                         api:async p=>p.startsWith('/MediaSegments/') ? {Items:[
                             {Type:'Intro',StartTicks:0,EndTicks:60000000},
                             {Type:'Outro',StartTicks:150000000,EndTicks:210000000}
                         ]} : {MediaSources:[{Id:'demo',SupportsDirectPlay:true}]}
                     };
-                    player.play({Id:'episode',Name:'Episode'},0,undefined,-1,false,()=>{});
+                    player.play({Id:'movie',Name:'Movie',Type:'Movie'},0,undefined,-1,false,()=>{});
                     await Promise.resolve();
                     androidKey(38,false);
                     androidKey(39,false);
                     androidKey(38,false);
                     player.stop();
+                    for (const action of ['next','ended','back']) {
+                        const episode={Id:'ep1',Name:'Episode',Type:'Episode',SeriesId:'s',RunTimeTicks:250000000};
+                        const finished=new Promise(resolve=>player.play(episode,0,undefined,-1,false,
+                            (error,ticks,retry,next)=>resolve([error,ticks,next])));
+                        await new Promise(resolve=>setTimeout(resolve,0));
+                        if (action==='ended') window.androidPlayback(ticket,'ended',25000,25000);
+                        else {
+                            window.androidPlayback(ticket,'timeupdate',16000,25000);
+                            androidKey(action==='next'?38:27,false);
+                        }
+                        log.push(await finished);
+                    }
                     return log;
                 });
-                assert.deepEqual(events,['Пропустить интро ↑',6000,'',16000,'Пропустить титры ↑',21000,'']);
+                assert.deepEqual(events,['Пропустить интро ↑',6000,'',16000,'Пропустить титры ↑',21000,'',
+                    'Пропустить интро ↑','Запуск следующей серии ↑',[false,250000000,'ep2'],
+                    'Пропустить интро ↑',[false,250000000,'ep2'],
+                    'Пропустить интро ↑','Запуск следующей серии ↑',[false,160000000,null]]);
             } else {
                 assert.equal(await page.locator('#baseurl').inputValue(),kind==='saved'?'https://other.test':'');
                 if (kind==='saved') {

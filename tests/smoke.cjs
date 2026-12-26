@@ -50,6 +50,14 @@ const fs = require('node:fs');
             else if(p==='/Items' && u.searchParams.get('includeItemTypes')==='Series') json={Items:[{Id:'series',Name:'Сериал A',Type:'Series'}],TotalRecordCount:1};
             else if(p==='/Items/series') json={Id:'series',Name:'Сериал A',Type:'Series'};
             else if(p==='/Shows/series/Seasons') json={Items:[{Id:'season',Name:'Сезон 1'}]};
+            else if(p==='/Shows/series/Episodes' && u.searchParams.has('startItemId')) {
+                assert.equal(u.searchParams.get('isMissing'),'false');
+                assert.equal(u.searchParams.get('limit'),'2');
+                assert(!u.searchParams.has('seasonId'));
+                const ids=['ep1','ep2','ep3'];
+                const index=ids.indexOf(u.searchParams.get('startItemId'));
+                json={Items:ids.slice(index,index+2).map((id,i)=>episode(id,id==='ep1'?1:2,index+i+1))};
+            }
             else if(p==='/Shows/series/Episodes') json={Items:[
                 {Id:'ep1',Name:'Пилот',IndexNumber:1},{Id:'ep2',Name:'Продолжение',IndexNumber:2},
                 {Id:'ep3',Name:'Без студии А',IndexNumber:3}],TotalRecordCount:3};
@@ -58,7 +66,8 @@ const fs = require('node:fs');
                 const a={Type:'Audio',Index:first?2:8,Title:first?'Студия А':'СТУДИЯ   А',Language:'rus',DisplayTitle:first?'Русский AC3 5.1':'Русский AAC 2.0'};
                 const b={Type:'Audio',Index:first?8:2,Title:'Студия Б',Language:'rus',DisplayTitle:'Русский AC3 5.1'};
                 json={...item,Id:p.split('/').pop(),Type:'Episode',SeriesId:'series',ParentIndexNumber:first?1:2,
-                    MediaStreams:first?[a,b]:p.endsWith('3')?[b]:[b,a]};
+                    MediaStreams:[...(first?[a,b]:p.endsWith('3')?[b]:[b,a]),
+                        {Type:'Subtitle',Language:'rus',Index:first?15:19}]};
                 if (finishedEpisode && p.endsWith('2')) json.UserData={Played:true,PlaybackPositionTicks:0};
             }
             else if(p==='/Items' && u.searchParams.has('searchTerm')) json={Items:[],TotalRecordCount:0};
@@ -73,8 +82,8 @@ const fs = require('node:fs');
                 {Type:'Audio',Index:2,Title:'Студия А'},
                 {Type:'Audio',Index:7,Title:'Студия Б'}
             ]}]};
-            else if(p==='/Items/a/PlaybackInfo'||p==='/Items/ep2/PlaybackInfo') json={MediaSources:[{Id:'a',SupportsDirectPlay:true,TranscodingUrl:'/Videos/a/stream?audio=7'}],PlaySessionId:'s'};
-            else if(p==='/Videos/a/stream'||p==='/Videos/ep2/stream') {
+            else if(/^\/Items\/(a|ep[123])\/PlaybackInfo$/.test(p)) json={MediaSources:[{Id:'a',SupportsDirectPlay:true,TranscodingUrl:'/Videos/a/stream?audio=7'}],PlaySessionId:'s'};
+            else if(/^\/Videos\/(a|ep[123])\/stream$/.test(p)) {
                 const file=fs.readFileSync('build/test.mp4');
                 const start=Number((req.headers().range||'').match(/bytes=(\d+)/)?.[1]||0);
                 return route.fulfill({status:206,body:file.subarray(start),contentType:'video/mp4',
@@ -90,7 +99,7 @@ const fs = require('node:fs');
                 {status:3,downloadStatus:[{size:200,sizeLeft:50},{size:100,sizeLeft:25}]}};
             else if(p.endsWith('/tv/42')) json={name:'Дюна',mediaInfo:{status:2}};
             else if(p.endsWith('/request')) json={id:1};
-            else if(p==='/MediaSegments/ep2') {
+            else if(/^\/MediaSegments\/(a|ep[123])$/.test(p)) {
                 assert(!u.searchParams.has('includeSegmentTypes'));
                 json={Items:[{Type:'Intro',StartTicks:0,EndTicks:60000000},
                     {Type:'Recap',StartTicks:60000000,EndTicks:90000000},
@@ -170,8 +179,16 @@ const fs = require('node:fs');
         assert.equal(JSON.parse(calls.find(([p])=>p.endsWith('/PlaybackInfo'))[1]).AudioStreamIndex,7);
         await key('Space');
         await page.waitForFunction(()=>document.querySelector('video')?.paused);
+        const skip = page.locator('#cinema button');
+        await skip.waitFor({state:'visible'});
+        assert.equal(await skip.textContent(),'Пропустить интро ↑');
+        await key('ArrowUp');
+        await page.waitForFunction(()=>Math.abs(document.querySelector('video').currentTime-6)<0.1);
         await key('ArrowRight');
-        await page.waitForFunction(()=>document.querySelector('video')?.currentTime>11);
+        await skip.waitFor({state:'visible'});
+        assert.equal(await skip.textContent(),'Пропустить титры ↑');
+        await skip.click();
+        await page.waitForFunction(()=>Math.abs(document.querySelector('video').currentTime-21)<0.1);
         await key('Escape');
         await page.getByText('Jellyfin не подтвердил сохранение просмотра').waitFor();
         await click('Сохранить просмотр');
@@ -203,9 +220,12 @@ const fs = require('node:fs');
         await page.locator('.tile').filter({hasText:'S3E3'}).click();
         await page.getByText(/Продолжить ·/).click();
         await page.waitForFunction(()=>document.querySelector('video')?.currentTime>2.1);
-        await page.evaluate(()=>document.querySelector('video').onended());
-        await page.getByRole('button',{name:'Отметить непросмотренным',exact:true}).waitFor();
+        await page.evaluate(()=>{const v=document.querySelector('video');v.currentTime=v.duration-0.25;});
+        await page.waitForFunction(()=>document.querySelector('video')?.src.includes('/Videos/ep3/stream') && document.querySelector('video').currentTime>0);
+        assert.equal(calls.filter(([p])=>p==='/Items/ep3/PlaybackInfo').length,1);
         assert.equal(JSON.parse(calls.filter(([p])=>p==='/Sessions/Playing/Stopped').at(-1)[1]).PositionTicks, item.RunTimeTicks);
+        await key('Escape');
+        await page.locator('#screen button:focus').filter({hasText:'Продолжить ·'}).waitFor();
         await key('Escape');
         await page.locator('.tile').filter({hasText:'Далее · S3E4'}).waitFor();
         assert.match(await art(),/Items\/series\/Images\/Primary/);
@@ -227,10 +247,14 @@ const fs = require('node:fs');
         await page.getByText(/Сохранённая озвучка не найдена/).waitFor();
         await key('Escape');
         await key('Escape');
-        await click('2. Продолжение');
-        await page.getByText(/Звук · СТУДИЯ +А · Русский AAC/).waitFor();
+        await click('1. Пилот');
+        await click('Субтитры · Выкл');
         await page.getByText(/Продолжить ·/).click();
-        const skip = page.locator('#cinema button');
+        await page.waitForFunction(()=>document.querySelector('video')?.currentTime>2.1);
+        await page.evaluate(()=>{const v=document.querySelector('video');v.currentTime=v.duration-0.25;});
+        await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0 && document.querySelector('video').currentTime<2);
+        assert.equal(JSON.parse(calls.filter(([p])=>p==='/Items/ep2/PlaybackInfo').at(-1)[1]).SubtitleStreamIndex,19);
+        await page.getByText(/Звук · СТУДИЯ +А · Русский AAC/).waitFor();
         await skip.waitFor({state:'visible'});
         assert.equal(await skip.textContent(),'Пропустить интро ↑');
         assert.equal(JSON.parse(calls.filter(([p])=>p==='/Items/ep2/PlaybackInfo').at(-1)[1]).AudioStreamIndex,8);
@@ -241,17 +265,25 @@ const fs = require('node:fs');
         await skip.waitFor({state:'hidden'});
         await key('ArrowRight');
         await skip.waitFor({state:'visible'});
-        assert.equal(await skip.textContent(),'Пропустить титры ↑');
-        await skip.click();
-        await page.waitForFunction(()=>Math.abs(document.querySelector('video').currentTime-21)<0.1);
+        assert.equal(await skip.textContent(),'Запуск следующей серии ↑');
+        await key('ArrowUp');
+        await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0 && document.querySelector('video').currentTime<2);
+        assert.equal(calls.filter(([p])=>p==='/Items/ep3/PlaybackInfo').length,2);
+        const ended=JSON.parse(calls.filter(([p])=>p==='/Sessions/Playing/Stopped').at(-1)[1]);
+        assert.equal(ended.ItemId,'ep2');
+        assert.equal(ended.PositionTicks,item.RunTimeTicks);
+        await key('Space');
+        await page.evaluate(()=>{document.querySelector('video').currentTime=16;});
+        await page.waitForFunction(()=>!document.querySelector('video').seeking);
         await skip.waitFor({state:'hidden'});
         await key('Escape');
+        await page.locator('#screen button:focus').filter({hasText:'Продолжить ·'}).waitFor();
         await page.locator('.audioChoice').click();
         await options.first().click();
         await key('Escape');
         await click('1. Пилот');
         await page.getByText('Звук · Авто',{exact:true}).waitFor();
-        console.log('PASS series dub across reordered tracks, missing dub, reset, intro and outro');
+        console.log('PASS film intro and outro, series autoplay, next button, finale, reordered audio and subtitles');
         for (const text of ['1. Пилот','Сезон 1','Сезоны и серии','Сериал A']) {
             await key('Escape');
             await page.getByText(text,{exact:true}).waitFor();

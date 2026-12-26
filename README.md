@@ -8,7 +8,7 @@
 
 Browse with the remote, pick up where you left off, or watch together using SyncPlay.
 
-[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-fast/releases/download/v1.6.0/org.jellyfin.webos.fast_1.6.0_all.ipk) · [**Download Android TV APK**](https://github.com/shehatesdenis/jellyfin-fast/releases/download/android-tv-v1.6.0/Jellyfin-Fast-Android-TV-1.6.0.apk)
+[**Download webOS IPK**](https://github.com/shehatesdenis/jellyfin-fast/releases/download/v1.6.1/org.jellyfin.webos.fast_1.6.1_all.ipk) · [**Download Android TV APK**](https://github.com/shehatesdenis/jellyfin-fast/releases/download/android-tv-v1.6.1/Jellyfin-Fast-Android-TV-1.6.1.apk)
 
 [Русская инструкция](FAST.md) · [Release notes](https://github.com/shehatesdenis/jellyfin-fast/releases) · [Build from source](#build-from-source)
 
@@ -16,8 +16,8 @@ Browse with the remote, pick up where you left off, or watch together using Sync
 
 | Device | Release | Source |
 | --- | --- | --- |
-| LG webOS TVs and projectors | [1.6.0 · IPK](https://github.com/shehatesdenis/jellyfin-fast/releases/tag/v1.6.0) | [main](https://github.com/shehatesdenis/jellyfin-fast/tree/main) |
-| Android TV and Google TV, Android 7.0 or later | [1.6.0 Preview · signed APK](https://github.com/shehatesdenis/jellyfin-fast/releases/tag/android-tv-v1.6.0) | [android-tv](https://github.com/shehatesdenis/jellyfin-fast/tree/android-tv) |
+| LG webOS TVs and projectors | [1.6.1 · IPK](https://github.com/shehatesdenis/jellyfin-fast/releases/tag/v1.6.1) | [main](https://github.com/shehatesdenis/jellyfin-fast/tree/main) |
+| Android TV and Google TV, Android 7.0 or later | [1.6.1 Preview · signed APK](https://github.com/shehatesdenis/jellyfin-fast/releases/tag/android-tv-v1.6.1) | [android-tv](https://github.com/shehatesdenis/jellyfin-fast/tree/android-tv) |
 
 Both editions use the same Russian-language catalogue. The grid displays up to 12 cards at a time and moves a single focus outline as you navigate. Android TV uses Media3 ExoPlayer. On webOS, the built-in player uses the device’s media engine.
 
@@ -33,7 +33,7 @@ Download the IPK above. Enable [Developer Mode](https://webostv.developer.lge.co
 
 Download the signed APK above, transfer it to your device and open it with a file manager. If prompted, allow that installer to install apps. You can revoke the permission afterwards. Keep Android System WebView up to date. The app ID is `org.jellyfin.fasttv`.
 
-With a paired device, you can also install or upgrade from a computer using `adb install -r Jellyfin-Fast-Android-TV-1.6.0.apk`.
+With a paired device, you can also install or upgrade from a computer using `adb install -r Jellyfin-Fast-Android-TV-1.6.1.apk`.
 
 ### Connect to Jellyfin
 
@@ -51,8 +51,12 @@ Anyone with the remote can select a saved viewer. **Выйти из аккаун
 | Resume a movie or episode | Open **Продолжить**. Series posters show the episode title, season, episode number and progress. |
 | Pause or resume | Press OK during playback. |
 | Seek ten seconds | Press Left or Right during playback. |
-| Skip an intro or outro marked by Jellyfin | Press Up while the skip button is visible. Playback continues at the end of the segment. |
+| Skip an intro in a movie or episode | Press Up when **Пропустить интро** appears. |
+| Start the next episode early | Press Up during the credits when **Запуск следующей серии** appears. |
+| Skip movie credits | Press Up when **Пропустить титры** appears. |
 | Choose audio or subtitles | Open **Звук** or **Субтитры** on the details screen. |
+
+The next available episode starts automatically when playback ends, including across seasons and in SyncPlay. Back stops playback. Jellyfin segment markers control when the buttons appear. Autoplay also works without markers. The last episode has no next button.
 
 The app remembers your audio choice across seasons on this device for each server and viewer. It matches track names and metadata even when the stream index changes. If a match is missing or ambiguous, the episode uses automatic selection and keeps the preference for later episodes. Choose **Авто** to clear it.
 

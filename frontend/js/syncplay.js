@@ -15,11 +15,11 @@ var syncPlay = (function () {
         stopItem(s);
         if (reason) tv.syncScreen(reason);
     }
-    function stopItem(s) {
+    function stopItem(s, next) {
         if (!s.item) return;
         clearTimeout(s.item.timer);
         s.item = null;
-        player.stop();
+        player.stop(next);
     }
     function send(s, action, body) {
         if (active !== s) return;
@@ -91,10 +91,10 @@ var syncPlay = (function () {
             }
         };
     }
-    function play(item, ticks, audio, sub) {
+    function play(ids, ticks, audio, sub) {
         var s = active;
-        s.selection = {id:item.Id, audio:audio, sub:sub};
-        send(s, 'SetNewQueue', {PlayingQueue:[item.Id], PlayingItemPosition:0, StartPositionTicks:ticks});
+        s.selection = {id:ids[0], audio:audio, sub:sub};
+        send(s, 'SetNewQueue', {PlayingQueue:ids, PlayingItemPosition:0, StartPositionTicks:ticks});
     }
     function queue(s, data) {
         if (!data || !Array.isArray(data.Playlist)) return leave('Сервер вернул некорректную очередь.');
@@ -103,9 +103,10 @@ var syncPlay = (function () {
             if (s.item) { stopItem(s); tv.syncScreen(); }
             return;
         }
-        s.last = data.PlayingItemIndex === data.Playlist.length - 1 && data.RepeatMode === 'RepeatNone';
+        s.hasNext = data.PlayingItemIndex + 1 < data.Playlist.length;
+        s.last = !s.hasNext && data.RepeatMode === 'RepeatNone';
         if (s.item && s.item.id === entry.PlaylistItemId && data.Reason !== 'NextItem' && data.Reason !== 'PreviousItem') return;
-        stopItem(s);
+        stopItem(s, data.Reason === 'NextItem');
         var item = s.item = {id:entry.PlaylistItemId};
         var selection = s.selection && s.selection.id === entry.ItemId ? s.selection : {};
         s.selection = null;
@@ -191,6 +192,7 @@ var syncPlay = (function () {
             request:function (action, seconds) {
                 send(s, action, action === 'Seek' ? {PositionTicks:Math.round(seconds * 1e7)} : null);
             },
+            hasNext:function () { return s.hasNext; },
             ended:function () {
                 // NextItem at the end of a non-repeating queue leaves Jellyfin playing.
                 if (s.last) send(s, 'Stop');
