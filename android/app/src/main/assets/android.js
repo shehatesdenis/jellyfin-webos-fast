@@ -44,6 +44,19 @@
         Object.defineProperty(event, 'keyCode', {value:keyCode});
         if (target.dispatchEvent(event) && keyCode === 13 && !repeat && target.type !== 'checkbox') target.click();
     };
+    var socket;
+    window.androidSync = function (id, type, data) {
+        if (socket && socket.id === id && socket['on' + type]) socket['on' + type]({data:data});
+    };
+    window.androidSocket = function (url) {
+        var id = ++serial;
+        socket = {id:id,
+            send:function (text) { FastTV.syncSend(id, text); },
+            close:function () { FastTV.syncClose(id); if (socket && socket.id === id) socket = null; }
+        };
+        FastTV.syncOpen(id, url);
+        return socket;
+    };
     window.androidVideo = function () {
         var pos = 0, playing = false, started = false, id = ++serial;
         var video = {
@@ -56,7 +69,7 @@
                     FastTV.play(id, video.src, Math.round(pos * 1000));
                 } else FastTV.pause(id, false);
             },
-            pause:function () { if (started) FastTV.pause(id, true); },
+            pause:function () { video.paused = true; if (started) FastTV.pause(id, true); },
             removeAttribute:function () { FastTV.stop(id); },
             load:function () { window.androidPlayback = null; }
         };
@@ -64,6 +77,8 @@
             if (ticket !== id) return;
             pos = ms / 1000;
             video.duration = length / 1000;
+            if (event === 'waiting') video.readyState = 2;
+            if (event === 'canplay') video.readyState = 4;
             if (event === 'playing') {
                 video.readyState = 4;
                 video.paused = false;

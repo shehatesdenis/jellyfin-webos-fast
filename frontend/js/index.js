@@ -169,6 +169,7 @@ function initServer() {
     webOS.fetchAppInfo(function (info) {
         if (info) {
             appInfo.appVersion = info.version;
+            tv.checkOnLaunch();
         } else {
             console.error('Error occurs while getting appinfo.json.');
         }

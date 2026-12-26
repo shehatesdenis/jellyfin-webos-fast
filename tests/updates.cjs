@@ -4,7 +4,16 @@ const vm = require('node:vm');
 const release = require('../services/updates');
 const feed = fs.readFileSync('updates.json','utf8');
 const item = release.decode(feed);
-assert.equal(item.version,require('../frontend/appinfo.json').version);
+const opts = release.requestOptions();
+assert.equal(opts.hostname,'raw.githubusercontent.com');
+assert.equal(opts.servername,'raw.githubusercontent.com');
+assert.equal(opts.port,443);
+assert.equal(opts.rejectUnauthorized,true);
+assert.equal(opts.agent,false);
+assert(Array.isArray(opts.ca) && opts.ca.length);
+for (const pem of opts.ca) assert.equal(pem.match(/BEGIN CERTIFICATE/g).length,1);
+assert.equal(new (require('node:crypto').X509Certificate)(opts.ca[0]).subject.split('CN=')[1],'ISRG Root X1');
+assert.equal(item.version,JSON.parse(JSON.parse(feed).payload).android.version);
 const altered = JSON.parse(feed);
 altered.payload += ' ';
 assert.throws(()=>release.decode(JSON.stringify(altered)),/signature/);
@@ -48,3 +57,20 @@ assert(!updates.newer('1.3.1','1.3.2'));
 updates.check(r=>updates.install(r,result=>assert(result.installed)));
 assert.equal(installs,1);
 console.log('PASS signed feed, tamper rejection, profile restore, failed write, Homebrew install request');
+
+const native = launch(false);
+const pending = [], events = [];
+native.window.FastTV = {
+    checkUpdate:id=>pending.push(id), profileSaved:()=>true,
+    installUpdate:(version,id)=>{ assert.equal(version,item.version); pending.push(id); }
+};
+native.updates.check(r=>events.push(r.version));
+native.updates.check(r=>events.push(r.version));
+assert.equal(pending.length,1);
+native.updates.android(pending[0],item);
+native.updates.install(item,r=>events.push(r.progress || r.installer));
+native.updates.android(pending[0],{error:true});
+native.updates.android(pending[1],{progress:50});
+native.updates.android(pending[1],{installer:true});
+assert.deepEqual(events,[item.version,item.version,50,true]);
+console.log('PASS concurrent update checks, late Android callback, progress and installer');

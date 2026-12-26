@@ -128,3 +128,10 @@
 #screen .authPair p { font-size: 1.45vw; color: #f3f6ff; }
 #screen .authPair small { color: #a7bdd9; font-size: 1.24vw; }
 #screen .authPair button { width: 100%; text-align: center; margin-bottom: 0; }
+#screen.updateOffer {
+    top: 24vh; left: 21vw; width: 58vw; height: auto; max-height: 65vh; padding: 5vh 4vw;
+    border-radius: 1.6vw; box-shadow: 0 0 0 100vmax rgba(2,5,12,.8);
+}
+#screen.updateOffer h1 { font-size: 2.45vw; }
+#screen.updateOffer button { width: 100%; text-align: center; }
+body.offeringUpdate > :not(#screen) { pointer-events: none; }

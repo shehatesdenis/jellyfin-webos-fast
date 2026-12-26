@@ -14,6 +14,11 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
 import androidx.webkit.WebViewAssetLoader;
 import org.json.JSONObject;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +37,8 @@ public final class MainActivity extends Activity {
     private HomeProfile home;
     private boolean profileReady;
     private Updates updater;
+    private WebSocket syncSocket;
+    private int syncId;
     private boolean foreground;
     private final Runnable hide = () -> bar.setVisibility(View.GONE);
     private final Runnable tick = new Runnable() {
@@ -63,7 +70,7 @@ public final class MainActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, "Не удалось восстановить профиль. Установите домашнюю сборку поверх текущей.", Toast.LENGTH_LONG).show();
         }
-        updater = new Updates(this, io, result -> ui.post(() -> js("updates.android(" + result + ")")));
+        updater = new Updates(this, io, (id,result) -> ui.post(() -> js("updates.android(" + id + "," + result + ")")));
         catalogue.addJavascriptInterface(new Bridge(), "FastTV");
         surface = new PlayerView(this);
         surface.setUseController(false);
@@ -172,6 +179,8 @@ public final class MainActivity extends Activity {
                 if (!ready) report("pause");
             }
             @Override public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_BUFFERING) report("waiting");
+                if (state == Player.STATE_READY) report("canplay");
                 if (state == Player.STATE_ENDED) report("ended");
             }
             @Override public void onPositionDiscontinuity(Player.PositionInfo before, Player.PositionInfo after, int reason) {
@@ -200,12 +209,44 @@ public final class MainActivity extends Activity {
     }
 
     private final class Bridge {
-        @JavascriptInterface public boolean profileSaved() { return profileReady; }
-        @JavascriptInterface public void checkUpdate() { updater.check(); }
-        @JavascriptInterface public void installUpdate(String version) {
+        @JavascriptInterface public void syncOpen(int id, String address) {
             ui.post(() -> {
-                if (profileReady && foreground) updater.install(version);
-                else js("updates.android({profileError:true})");
+                if (syncSocket != null) syncSocket.cancel();
+                syncId = id;
+                try {
+                    Request request = new Request.Builder().url(address).build();
+                    OkHttpClient.Builder client = new OkHttpClient.Builder().followRedirects(false)
+                        .pingInterval(20, TimeUnit.SECONDS);
+                    if (home != null) home.configureSocket(client, request.url());
+                    syncSocket = client.build().newWebSocket(request, new WebSocketListener() {
+                        private void event(String type, String data) {
+                            ui.post(() -> js("androidSync(" + id + ",'" + type + "'," + JSONObject.quote(data) + ")"));
+                        }
+                        @Override public void onOpen(WebSocket ws, Response r) { event("open",""); }
+                        @Override public void onMessage(WebSocket ws, String text) { event("message",text); }
+                        @Override public void onClosing(WebSocket ws, int code, String reason) { ws.close(1000,null); }
+                        @Override public void onClosed(WebSocket ws, int code, String reason) { event("close",""); }
+                        @Override public void onFailure(WebSocket ws, Throwable e, Response r) { event("close",""); }
+                    });
+                } catch (IllegalArgumentException ex) { js("androidSync(" + id + ",'close','')"); }
+            });
+        }
+        @JavascriptInterface public void syncSend(int id, String text) {
+            ui.post(() -> { if (syncId == id && syncSocket != null) syncSocket.send(text); });
+        }
+        @JavascriptInterface public void syncClose(int id) {
+            ui.post(() -> {
+                if (syncId != id || syncSocket == null) return;
+                syncSocket.close(1000,null);
+                syncSocket = null;
+            });
+        }
+        @JavascriptInterface public boolean profileSaved() { return profileReady; }
+        @JavascriptInterface public void checkUpdate(int id) { updater.check(id); }
+        @JavascriptInterface public void installUpdate(String version, int id) {
+            ui.post(() -> {
+                if (profileReady && foreground) updater.install(version,id);
+                else js("updates.android(" + id + ",{profileError:true})");
             });
         }
         @JavascriptInterface public String profile() { return profile; }
@@ -305,6 +346,7 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy() {
+        if (syncSocket != null) syncSocket.cancel();
         io.shutdownNow();
         if (home != null) home.stop();
         release();

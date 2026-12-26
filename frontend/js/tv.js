@@ -57,7 +57,9 @@ var tv = (function () {
         else if (k === 13 && !editing) {
             if (!e.repeat) e.target.click();
         } else if (k === 38 || k === 40 || k === 9 || (editing && k === 13) || (!editing && (k === 37 || k === 39))) {
-            var next = controls[i + (k === 38 || k === 37 ? -1 : 1)];
+            var step = k === 38 || k === 37 ? -1 : 1;
+            do { i += step; } while (controls[i] && controls[i].disabled);
+            var next = controls[i];
             if (next) next.focus();
         } else return;
         e.preventDefault();
@@ -75,6 +77,9 @@ var tv = (function () {
             document.body.appendChild(panel);
             panel.addEventListener('keydown', keys);
         }
+        document.body.classList.remove('offeringUpdate');
+        panel.className = '';
+        panel.removeAttribute('role');
         panel.textContent = '';
         panel.scrollTop = 0;
         controls = [];
@@ -87,15 +92,18 @@ var tv = (function () {
         revision++;
         cancelPending();
         if (panel) panel.parentNode.removeChild(panel);
+        document.body.classList.remove('offeringUpdate');
         panel = null;
         if (playbackChanged) {
             playbackChanged = false;
             if (fastMenu.refreshContinue()) return;
         }
-        if (origin && document.body.contains(origin)) origin.focus();
+        if (origin && document.body.contains(origin) && origin !== document.body) origin.focus();
+        else if (document.querySelector('#fast nav button')) document.querySelector('#fast nav button').focus();
     }
 
     function servers() {
+        syncPlay.leave();
         close();
         fastMenu.stop();
         document.querySelector('.container').style.display = '';
@@ -104,6 +112,7 @@ var tv = (function () {
     }
 
     function reset() {
+        syncPlay.leave();
         session = null;
         storage.remove(storageKey);
         fastMenu.stop();
@@ -113,6 +122,7 @@ var tv = (function () {
 
     function enter(result) {
         if (session && session.AccessToken !== result.AccessToken) {
+            syncPlay.leave();
             api('/Sessions/Logout', null, 'POST').catch(function () {});
             fastMenu.stop();
         }
@@ -328,6 +338,7 @@ var tv = (function () {
     }
 
     function fullWeb() {
+        syncPlay.leave();
         if (window.FastTV) { window.FastTV.web(url('/web/index.html')); return; }
         var original = session;
         getTextToInject(function (bundle) {
@@ -343,7 +354,33 @@ var tv = (function () {
         });
     }
 
-    function updateScreen(previous) {
+    var offered, manualCheck = false;
+    function checkOnLaunch() {
+        updates.check(function (item) {
+            if (!updates.newer(item.version, appInfo.appVersion)) return;
+            function offer() {
+                if (offered || manualCheck || syncPlay.group()) return;
+                if (panel || document.hidden || document.activeElement.tagName === 'INPUT' ||
+                        document.querySelector('#cinema, #fast.modal') || document.querySelector('#busy').offsetWidth) {
+                    setTimeout(offer, 3000);
+                    return;
+                }
+                if (!transport.canUpgrade()) return;
+                offered = true;
+                screen('Доступно обновление Jellyfin Fast');
+                document.body.classList.add('offeringUpdate');
+                panel.className = 'updateOffer';
+                panel.setAttribute('role','dialog');
+                node('p', 'Версия ' + item.version + ' · Сервер, вход и настройки сохранятся. При установке приложение закроется.');
+                btn('Обновить', function () { updateScreen(close, item); });
+                btn('Позже', close);
+            }
+            setTimeout(offer, 1000);
+        });
+    }
+
+    function updateScreen(previous, installNow) {
+        manualCheck = true;
         var key = screen('Обновления', previous);
         node('p', (window.FastTV ? 'Android TV' : 'webOS') + '  ·  Jellyfin Fast ' + appInfo.appVersion);
         var status = node('p', 'Проверяем подписанный список версий…');
@@ -356,14 +393,19 @@ var tv = (function () {
         function report(r) {
             if (key !== revision) return;
             if (r.busy) return retry('Проверка или установка уже запущена.');
-            if (r.error) return retry('Не удалось получить или проверить обновление. Проверьте сеть и дату на устройстве.');
+            if (r.error) {
+                var reasons = {tls:'Ошибка сертификата GitHub. Проверьте дату на устройстве.',
+                    signature:'Подпись списка обновлений не прошла проверку.', format:'Некорректный список версий.',
+                    timeout:'Сервер обновлений не ответил вовремя.', http:'GitHub не вернул список версий.',
+                    network:'Не удалось подключиться к GitHub.'};
+                return retry(reasons[r.reason] || 'Не удалось получить или проверить обновление. Проверьте сеть и дату на устройстве.');
+            }
             if (r.profileError) return retry('Не удалось сохранить профиль. Обновление остановлено.');
             if (r.manual) {
-                status.textContent = 'Для установки нужен Homebrew Channel. Можно установить IPK поверх текущей версии через webOS Dev Manager.';
+                status.textContent = 'Homebrew Channel не смог установить обновление. Проверьте его доступность или установите IPK поверх текущей версии через webOS Dev Manager.';
                 node('p','github.com/shehatesdenis/jellyfin-webos-fast/releases/latest').className = 'ssoLink';
                 return;
             }
-            if (r.permission) return retry('Разрешите установку из Jellyfin Fast в настройках Android, затем повторите проверку.');
             if (r.installer) return retry('Подтвердите обновление в системном окне Android.');
             if (r.installed) { status.textContent = 'Обновление установлено. Откройте приложение заново.'; return; }
             if (typeof r.progress === 'number') {
@@ -377,11 +419,15 @@ var tv = (function () {
             btn('Установить ' + r.version, function () {
                 this.disabled = true;
                 action.focus();
-                status.textContent = 'Подготовка обновления…';
-                updates.install(r,report);
+                beginInstall(r);
             });
         }
-        updates.check(report);
+        function beginInstall(item) {
+            status.textContent = 'Подготовка обновления…';
+            updates.install(item, report);
+        }
+        if (installNow) beginInstall(installNow);
+        else updates.check(report);
     }
 
     function serverUpdates() {
@@ -392,6 +438,7 @@ var tv = (function () {
         screen(session.name);
         node('p', base);
         btn('К каталогу', close);
+        btn('SyncPlay · ' + (syncPlay.group() ? syncPlay.group().GroupName : 'Совместный просмотр'), function () { syncScreen(); });
         btn('Обновления', function () { updateScreen(settings); });
         if (transport.pairing(serverId)) btn('Войти через Authentik', function () { authentik(settings); });
         btn('Jellyfin Web · полный интерфейс', fullWeb);
@@ -404,9 +451,43 @@ var tv = (function () {
         });
         btn('Сменить сервер', servers);
         btn('Выйти из аккаунта', function () {
+            syncPlay.leave();
             api('/Sessions/Logout', null, 'POST').catch(function () {});
             reset();
             login();
+        });
+    }
+
+    function syncScreen(message) {
+        var key = screen('SyncPlay', close);
+        var group = syncPlay.group();
+        if (group) {
+            node('p', 'Вы в группе «' + group.GroupName + '». Выберите фильм или серию в каталоге, чтобы начать совместный просмотр.');
+            btn('К каталогу', close);
+            btn('Выйти из группы', function () { syncPlay.leave(); close(); });
+            return;
+        }
+        var status = node('p', message || 'Выберите группу или создайте свою.');
+        btn('К каталогу', close);
+        function join(id, name) {
+            screen('Подключение к SyncPlay…', cancel);
+            function cancel() { syncPlay.leave(); syncScreen(); }
+            btn('Отмена', cancel);
+            syncPlay.join(base, id, name, function () { syncScreen(); });
+        }
+        btn('Создать группу', function () { join(null, name.value.trim() || session.name); });
+        btn('Обновить список', function () { syncScreen(); });
+        var name = control('input');
+        name.placeholder = 'Название группы';
+        name.maxLength = 100;
+        api('/SyncPlay/List').then(function (groups) {
+            if (key !== revision) return;
+            node('p', groups.length ? 'Доступные группы' : 'Пока нет доступных групп.');
+            groups.forEach(function (g) {
+                btn('Войти · ' + g.GroupName + ' (' + (g.Participants || []).length + ')', function () { join(g.GroupId); });
+            });
+        }, function (code) {
+            if (key === revision) status.textContent = code === 403 ? 'Нет прав для SyncPlay.' : 'Список групп недоступен.';
         });
     }
 
@@ -491,6 +572,15 @@ var tv = (function () {
         return exact.length === 1 ? exact[0] : null;
     }
 
+    function savedAudio(item) {
+        if (!item.SeriesId) return;
+        try {
+            var saved = storage.get(storageKey + ':audio:' + session.id + ':' + item.SeriesId);
+            var choice = matchAudio(audioOptions(item), saved);
+            if (choice) return choice.index;
+        } catch (ignore) { /* default audio */ }
+    }
+
     function audioPicker(item, selection) {
         var choices = audioOptions(item);
         if (!choices.length) return;
@@ -571,6 +661,11 @@ var tv = (function () {
                 var subtitle = -1, problem = node('p'), playing = false;
                 function play(start, force) {
                     if (playing) return;
+                    if (syncPlay.group()) {
+                        problem.textContent = 'Запрашиваем воспроизведение для группы…';
+                        syncPlay.play(item, start, selection.audio, subtitle);
+                        return;
+                    }
                     playing = true;
                     problem.textContent = 'Подготовка видео…';
                     player.play(item, start, selection.audio, subtitle, force, function (error, ticks, saveStop) {
@@ -604,6 +699,10 @@ var tv = (function () {
                 if (state.PlaybackPositionTicks) playButton = btn('Продолжить · ' + player.time(state.PlaybackPositionTicks / 1e7),
                     function () { play(state.PlaybackPositionTicks); });
                 else playButton.textContent = 'Смотреть';
+                if (syncPlay.group()) {
+                    node('p', 'SyncPlay · ' + syncPlay.group().GroupName + ' · Воспроизведение для всей группы');
+                    btn('Выйти из группы', function () { syncPlay.leave(); reload(); });
+                }
                 playButton.focus();
                 var streams = item.MediaStreams && item.MediaStreams.length ? item.MediaStreams : (item.MediaSources && item.MediaSources[0] && item.MediaSources[0].MediaStreams) || [];
                 audioPicker(item, selection);
@@ -641,6 +740,6 @@ var tv = (function () {
         }, failed(key, reload));
     }
 
-    return { serverUpdates:serverUpdates, connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
+    return { playbackChanged:function () { playbackChanged = true; }, syncScreen:syncScreen, savedAudio:savedAudio, checkOnLaunch:checkOnLaunch, serverUpdates:serverUpdates, connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
         credentials: function () { return session; } };
 }());

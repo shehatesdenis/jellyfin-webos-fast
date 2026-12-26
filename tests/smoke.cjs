@@ -14,7 +14,7 @@ const fs = require('node:fs');
         await page.route('**/*', async route => {
             const req = route.request(), u = new URL(req.url()), p = u.pathname;
             if (u.hostname === 'app.test') {
-                if (p.includes('webOSTV')) return route.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.4.2"}),service:{request:(uri,o)=>{if(o.method==="transport")o.onSuccess({configured:true,endpoints:{server:"server",jellyfin:"https://media.test",pairing:"https://signin.test",local:"https://media.test"}})}}}'});
+                if (p.includes('webOSTV')) return route.fulfill({contentType:'text/javascript',body:'window.webOS={deviceInfo:cb=>cb({}),fetchAppInfo:cb=>cb({version:"1.4.2"}),service:{request:(uri,o)=>{if(o.method==="updates")o.onFailure();if(o.method==="transport")o.onSuccess({configured:true,endpoints:{server:"server",jellyfin:"https://media.test",pairing:"https://signin.test",local:"https://media.test"}})}}}'});
                 return fs.existsSync('frontend'+p) ? route.fulfill({path:'frontend'+p}) : route.abort();
             }
             const headers = {'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS'};
@@ -23,7 +23,8 @@ const fs = require('node:fs');
             let json;
             const episode = (id, season, number, userData) => ({
                 Id:id, Type:'Episode', Name:id, SeriesId:'series', SeriesName:'Сериал A',
-                ParentIndexNumber:season, IndexNumber:number, UserData:userData
+                ParentIndexNumber:season, IndexNumber:number, UserData:userData,
+                ImageTags:{Primary:'frame'},SeriesPrimaryImageTag:userData?'series-art':undefined
             });
             if(p==='/System/Info/Public') json={Id:'server',ServerName:'Test'};
             else if(p==='/pair/v1/new') json={ticket:'fixture',secret:'private-fixture'};
@@ -197,6 +198,8 @@ const fs = require('node:fs');
         await page.locator('.tile').filter({hasText:'Дюна'}).waitFor();
         await click('Продолжить');
         await page.locator('.tile').filter({hasText:'65% · S3E3'}).waitFor();
+        const art = () => page.locator('article .tile .art').first().evaluate(n=>n.style.backgroundImage);
+        assert.match(await art(),/Items\/series\/Images\/Primary.*tag=series-art/);
         await page.locator('.tile').filter({hasText:'S3E3'}).click();
         await page.getByText(/Продолжить ·/).click();
         await page.waitForFunction(()=>document.querySelector('video')?.currentTime>2.1);
@@ -205,6 +208,8 @@ const fs = require('node:fs');
         assert.equal(JSON.parse(calls.filter(([p])=>p==='/Sessions/Playing/Stopped').at(-1)[1]).PositionTicks, item.RunTimeTicks);
         await key('Escape');
         await page.locator('.tile').filter({hasText:'Далее · S3E4'}).waitFor();
+        assert.match(await art(),/Items\/series\/Images\/Primary/);
+        assert(!/frame/.test(await art()));
         assert.equal(await page.locator('article .tile').count(),1);
         finishedEpisode = false;
         await click('Сериалы');
@@ -272,6 +277,23 @@ const fs = require('node:fs');
         await page.waitForSelector('.tile');
         assert(calls.some(([p])=>p==='/Users/Me'));
         assert(!calls.some(([p])=>p.includes('/web/')));
+        await page.evaluate(() => {
+            window.focusBeforeOffer = document.activeElement;
+            window.installCalls = 0;
+            transport.canUpgrade = () => true;
+            webOS.service.request = (uri, opts) => {
+                if (opts.method === 'updates') opts.onSuccess({version:'1.6.0',hash:'abc',url:'https://example.test/fast.ipk'});
+                if (opts.method === 'install') { window.installCalls++; opts.onSuccess({finished:true}); }
+            };
+            tv.checkOnLaunch();
+        });
+        await page.locator('#screen.updateOffer button:focus').waitFor();
+        assert.equal(await page.locator('#screen button:focus').textContent(),'Обновить');
+        await key('Enter');
+        await page.getByText('Обновление установлено.',{exact:false}).waitFor();
+        assert.equal(await page.evaluate(()=>window.installCalls),1);
+        await key('Escape');
+        assert(await page.evaluate(()=>document.activeElement===window.focusBeforeOffer));
         assert.deepEqual(errors,[]);
         console.log('PASS login, grid, details, video, seek, stop, search, request');
     } finally { await browser.close(); }

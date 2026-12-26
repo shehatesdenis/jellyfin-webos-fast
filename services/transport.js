@@ -57,6 +57,41 @@ module.exports = function (profile, ready) {
         res.on('close', function () { out.abort(); });
         req.pipe(out);
     });
+    // Limit upgrades to the signed-in catalogue on the private loopback path.
+    server.on('upgrade', function (req, socket, head) {
+        var origin = req.headers.origin;
+        var path = req.url.slice(prefix.length);
+        if (req.headers.host !== '127.0.0.1:' + server.address().port ||
+                req.url.indexOf(prefix + '/') !== 0 || !/^\/socket\?ApiKey=[%a-zA-Z0-9._~-]+&deviceId=[%a-zA-Z0-9._~-]+$/.test(path) ||
+                (origin && origin !== 'null' && origin !== 'file://' && origin !== 'file://org.jellyfin.webos.fast') ||
+                req.method !== 'GET' || (req.headers.upgrade || '').toLowerCase() !== 'websocket' ||
+                !req.headers['sec-websocket-key']) return socket.destroy();
+        var out = https.request({
+            hostname:profile.jellyfinHost, servername:profile.jellyfinHost, path:path,
+            agent:false, ca:profile.ca, rejectUnauthorized:true,
+            headers:{Connection:'Upgrade', Upgrade:'websocket', 'Sec-WebSocket-Version':'13',
+                'Sec-WebSocket-Key':req.headers['sec-websocket-key']}
+        });
+        var remote;
+        socket.on('error', function () { socket.destroy(); });
+        socket.on('close', function () { if (remote) remote.destroy(); else out.abort(); });
+        out.on('error', function () { socket.destroy(); });
+        out.on('response', function (res) { res.resume(); socket.destroy(); });
+        out.on('upgrade', function (res, peer, rest) {
+            remote = peer;
+            var accept = res.headers['sec-websocket-accept'];
+            peer.on('error', function () { socket.destroy(); });
+            peer.on('close', function () { socket.destroy(); });
+            if (socket.destroyed || res.statusCode !== 101 || !accept) return peer.destroy();
+            socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n' +
+                'Sec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+            if (rest.length) socket.write(rest);
+            if (head.length) peer.write(head);
+            peer.pipe(socket);
+            socket.pipe(peer);
+        });
+        out.end();
+    });
     server.listen(0, '127.0.0.1', function () {
         ready({ local: 'http://127.0.0.1:' + server.address().port + prefix,
             server: profile.server, jellyfin: 'https://' + profile.jellyfinHost,

@@ -7,7 +7,7 @@
 **A lightweight Jellyfin client for Android TV and Google TV**<br>
 Browse with a remote, play directly and find new titles through Seerr.
 
-[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.4.2/Jellyfin-Fast-Android-TV-1.4.2.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
+[**Download signed APK · Preview**](https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/android-tv-v1.4.3/Jellyfin-Fast-Android-TV-1.4.3.apk) · [LG webOS](https://github.com/shehatesdenis/jellyfin-webos-fast/tree/main) · [Authentik setup](pairing/README.md#private-android-tv-apk)
 
 </div>
 
@@ -34,7 +34,7 @@ The same local catalogue powers the webOS and Android TV editions. It keeps twel
 ## Install on Android TV
 
 1. Download the signed APK above. This preview targets TVs running Android 7.0 or later with an up-to-date Android System WebView. The package ID is `org.jellyfin.fasttv`.
-2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.4.2.apk`.
+2. Transfer the APK to your TV and open it with a file manager. Allow that installer to install unknown apps if prompted, then revoke access afterwards. Alternatively, with a paired Android TV device, run `adb install -r Jellyfin-Fast-Android-TV-1.4.3.apk`.
 3. Launch **Jellyfin Fast**. Select a discovered Jellyfin server or enter its full address, including any port and base path. Use HTTPS with a trusted certificate. Plain HTTP exposes credentials and session data to the network.
 4. Choose **Быстрое подключение** for Quick Connect and confirm the displayed code in a signed-in Jellyfin client. You can also use your Jellyfin username and password.
 
@@ -88,7 +88,13 @@ To regenerate the demo screens, install Playwright and Google Chrome, then run `
 
 Based on [jellyfin/jellyfin-webos at 407a130](https://github.com/jellyfin/jellyfin-webos/tree/407a1307bf6bf19041674ea7ee1fbbc2fb33577c). This independent community project is distributed under [MPL 2.0](LICENSE). See [contributors](CONTRIBUTORS.md), the [bundled webOS library license](frontend/webOSTVjs-1.2.11/LICENSE-2.0.txt) and [Jellyfin UX](https://github.com/jellyfin/jellyfin-ux) for original artwork and attribution.
 
+## SyncPlay
+
+Open **Профиль → SyncPlay** to create or join a group on the same Jellyfin server. You can enter a group name or use your account name. Select a movie or episode in the catalogue. Pause, resume, seek and skip apply to the group. Back during playback disconnects this TV. Your Jellyfin user needs SyncPlay access and any reverse proxy must support WebSocket upgrades on `/socket`.
+
 ## Updates
+
+At startup, **Обновить** starts installation of a newer signed release. **Позже** dismisses the prompt for this launch. Android handles any required permission and installation confirmation. A device stuck on the previous updater may need one manual upgrade with the same signing key. Keep app data intact.
 
 Open **Обновления** from the server picker, sign-in screen or profile. Confirm the new version to install it in place. Android TV may ask for permission to install packages and opens the system installer. On webOS, use Homebrew Channel or install the IPK over the existing app with webOS Dev Manager.
 

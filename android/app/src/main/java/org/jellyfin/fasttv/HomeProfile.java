@@ -18,6 +18,7 @@ import javax.net.ssl.*;
 final class HomeProfile {
     private final String origin, pairing;
     private final SSLSocketFactory tls;
+    private final X509TrustManager trust;
     private final Relay relay;
     final String endpoints;
     final boolean persisted;
@@ -57,6 +58,7 @@ final class HomeProfile {
         factory.init(keys);
         SSLContext ssl = SSLContext.getInstance("TLS");
         ssl.init(null, factory.getTrustManagers(), null);
+        trust = (X509TrustManager)factory.getTrustManagers()[0];
         tls = ssl.getSocketFactory();
         relay = bundled ? null : new Relay();
         if (relay != null) {
@@ -64,6 +66,11 @@ final class HomeProfile {
             p.put("local",relay.base());
         }
         endpoints = p.toString();
+    }
+
+    void configureSocket(okhttp3.OkHttpClient.Builder builder, okhttp3.HttpUrl url) {
+        if (url.isHttps() && url.port() == 443 && origin.equals("https://" + url.host()))
+            builder.sslSocketFactory(tls, trust);
     }
 
     void stop() { if (relay != null) relay.stop(); }

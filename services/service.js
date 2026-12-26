@@ -99,6 +99,8 @@ client4.on("listening", function () {
 	//client.addMembership('230.185.192.108');
 });
 
+// A busy discovery port must not take down updates and the media relay.
+client4.on("error", function (error) { console.warn("Discovery unavailable", error.code); });
 client4.on("message", handleDiscoveryResponse);
 client4.bind({
 	port: JELLYFIN_DISCOVERY_PORT
@@ -169,9 +171,9 @@ var profilePath = __dirname + '/local-profile.json';
 var fs = require('fs');
 var bridge, endpoints, waiting = [], activeProfile;
 service.register('updates', function (message) {
-    require('./updates').check(function (release) {
+    require('./updates').check(function (release, reason) {
         message.respond(release ? {returnValue:true,version:release.version,url:release.url,hash:release.hash} :
-            {returnValue:false,errorText:'Could not verify release'});
+            {returnValue:false,errorText:reason});
     });
 });
 function profileFields(p) {

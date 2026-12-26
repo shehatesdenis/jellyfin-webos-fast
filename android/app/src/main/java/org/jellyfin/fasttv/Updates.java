@@ -5,8 +5,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.*;
 import android.net.Uri;
-import android.os.Build;
-import android.provider.Settings;
 import android.util.Base64;
 import androidx.core.content.FileProvider;
 import org.json.JSONObject;
@@ -25,7 +23,7 @@ final class Updates {
     private final Activity activity;
     private final Executor io;
     private final AtomicBoolean busy = new AtomicBoolean();
-    interface Callback { void send(String result); }
+    interface Callback { void send(int id, String result); }
     private final Callback callback;
 
     Updates(Activity activity, Executor io, Callback callback) {
@@ -85,49 +83,43 @@ final class Updates {
             return item;
         } finally { c.disconnect(); }
     }
-    private void finish(String json) {
+    private void finish(int id, String json) {
         busy.set(false);
-        callback.send(json);
+        callback.send(id,json);
     }
-    private void fail() { finish("{error:true}"); }
-    void check() {
-        if (!busy.compareAndSet(false,true)) { callback.send("{busy:true}"); return; }
+    private void fail(int id) { finish(id,"{error:true}"); }
+    void check(int id) {
+        if (!busy.compareAndSet(false,true)) { callback.send(id,"{busy:true}"); return; }
         io.execute(() -> {
-            try { finish("{version:" + JSONObject.quote(release().getString("version")) + "}"); }
-            catch (Exception e) { fail(); }
+            try { finish(id,"{version:" + JSONObject.quote(release().getString("version")) + "}"); }
+            catch (Exception e) { fail(id); }
         });
     }
-    void install(String version) {
-        if (!busy.compareAndSet(false,true)) { callback.send("{busy:true}"); return; }
-        try {
-            if (Build.VERSION.SDK_INT>=26 && !activity.getPackageManager().canRequestPackageInstalls()) {
-                activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:"+activity.getPackageName())));
-                finish("{permission:true}");
-                return;
-            }
-        } catch (Exception e) { fail(); return; }
+    void install(String version, int id) {
+        if (!busy.compareAndSet(false,true)) { callback.send(id,"{busy:true}"); return; }
+        // Let PackageInstaller handle unknown-source approval for this exact APK.
+        // Some TV firmwares keep returning false even after the setting is enabled.
         io.execute(() -> {
             try {
                 JSONObject release = release();
                 if (!release.getString("version").equals(version)) throw new IOException();
-                File file = download(version,release.getString("sha256"));
+                File file = download(id,version,release.getString("sha256"));
                 validate(file,version);
                 activity.runOnUiThread(() -> {
                     try {
-                        if (activity.isDestroyed() || activity.isFinishing()) { fail(); return; }
+                        if (activity.isDestroyed() || activity.isFinishing()) { fail(id); return; }
                         Uri uri = FileProvider.getUriForFile(activity,activity.getPackageName()+".updates",file);
                         Intent install = new Intent(Intent.ACTION_VIEW)
                             .setDataAndType(uri,"application/vnd.android.package-archive")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         activity.startActivity(install);
-                        finish("{installer:true}");
-                    } catch (Exception e) { fail(); }
+                        finish(id,"{installer:true}");
+                    } catch (Exception e) { fail(id); }
                 });
-            } catch (Exception e) { fail(); }
+            } catch (Exception e) { fail(id); }
         });
     }
-    private File download(String version,String hash) throws Exception {
+    private File download(int id,String version,String hash) throws Exception {
         File dir = new File(activity.getCacheDir(),"updates");
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException();
         File file = new File(dir,"release.apk");
@@ -144,7 +136,7 @@ final class Updates {
                 digest.update(buf,0,n);
                 out.write(buf,0,n);
                 int progress = length>0 ? (int)(100*total/length) : 0;
-                if (progress>=last+5) { callback.send("{progress:"+progress+"}"); last=progress; }
+                if (progress>=last+5) { callback.send(id,"{progress:"+progress+"}"); last=progress; }
             }
         } finally { c.disconnect(); }
         StringBuilder actual=new StringBuilder();
