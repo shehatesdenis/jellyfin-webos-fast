@@ -536,7 +536,7 @@ var tv = (function () {
         panel.className = 'network';
         var p = transport.profile(), busy = false;
         var mode = p.dnsMode || 'system', auth = !!p.pairHost && p.authEnabled !== false;
-        var modes = {system:'Системный DNS', auto:'DNS через HTTPS · резерв системный', strict:'Только DNS через HTTPS'};
+        var modes = {system:'Системный DNS', auto:'DNS через HTTPS · резерв системный', strict:'Только DNS через HTTPS', udp:'Обычный DNS · UDP 53 без шифрования'};
         var note = node('p', 'Для Jellyfin и сервиса входа. Укажите HTTPS-адреса без пути. При необходимости добавьте порт.');
         note.setAttribute('aria-live', 'polite');
         function field(title, text, multiline) {
@@ -550,11 +550,17 @@ var tv = (function () {
             return input;
         }
         var host = field('Сервер Jellyfin', p.jellyfinHost || (base && /^https:\/\//.test(base) ? base : ''));
-        var resolver = field('Адрес DNS через HTTPS', p.dns);
+        var resolver = field('Адрес DNS · HTTPS или IPv4', p.dns);
         resolver.placeholder = 'https://dns.example.org/dns-query';
         var modeButton = btn(modes[mode], function () {
-            mode = {system:'auto',auto:'strict',strict:'system'}[mode];
+            mode = {system:'auto',auto:'strict',strict:'udp',udp:'system'}[mode];
+            var value = resolver.value.trim();
+            var ipUrl = /^https:\/\/([0-9.]+)(?:\/dns-query|\/)?$/i.exec(value);
+            if (mode === 'udp' && ipUrl) resolver.value = ipUrl[1];
+            if (mode === 'auto' && /^[0-9.]+$/.test(value)) resolver.value = 'https://' + value + '/dns-query';
             modeButton.textContent = modes[mode];
+            note.textContent = mode === 'udp' ? 'Имена Jellyfin и сервиса входа будут видны в сети. Соединения с ними останутся по HTTPS.' :
+                'Нажмите «Проверить», чтобы проверить выбранный режим DNS.';
         });
         var broker = field('Сервис QR-входа через Authentik', p.pairHost);
         function authLabel() { return 'Вход через Authentik · ' + (auth ? 'Включён' : 'Выключен'); }
@@ -579,7 +585,10 @@ var tv = (function () {
                 if (!/^[A-Za-z0-9+/]+={0,2}$/.test(ca)) throw Error('Нужен один открытый сертификат X.509 без приватного ключа.');
                 ca = '-----BEGIN CERTIFICATE-----\n' + ca.match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----';
             }
-            if ((mode !== 'system' || dns) && !/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[^?#\s]*)?$/i.test(dns))
+            var ip = dns.split('.');
+            var ipv4 = ip.length === 4 && ip.every(function (s) { return /^(0|[1-9]\d{0,2})$/.test(s) && +s <= 255; });
+            if (mode === 'udp' && !ipv4) throw Error('Для обычного DNS укажите только IPv4-адрес.');
+            if (mode !== 'udp' && (mode !== 'system' || (dns && !ipv4)) && !/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[^?#\s]*)?$/i.test(dns))
                 throw Error('Укажите HTTPS-адрес DNS без параметров.');
             if (auth && !broker.value.trim()) throw Error('Для Authentik нужен адрес сервиса QR-входа.');
             return {jellyfinHost:hostname(host.value), pairHost:broker.value.trim() ? hostname(broker.value) : '',
@@ -618,7 +627,7 @@ var tv = (function () {
                 }
                 var id = String(result.server || '').replace(/-/g,'').toLowerCase();
                 if (result.error || !/^[a-f0-9]{32}$/.test(id)) {
-                    note.textContent = {dns:'Не удалось определить адрес. Проверьте DNS и его сертификат.',
+                    note.textContent = {dns:mode === 'udp' ? 'Проверьте адрес DNS и доступность порта UDP 53.' : 'Не удалось определить адрес. Проверьте DNS и его сертификат.',
                         network:'Нет соединения с Jellyfin. Проверьте домен и сертификат.',
                         profile:'Проверьте адреса и формат сертификата.'}[result.error] || 'Сервер не вернул данные Jellyfin.';
                     return;

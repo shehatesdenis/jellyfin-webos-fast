@@ -18,7 +18,7 @@ for (const packet of [reply.subarray(0,-1),question,Buffer.alloc(500),Buffer.all
 assert.throws(()=>network.answer(reply,network.question('other.test')));
 const p = {server:serverId,jellyfinHost:'media.test',dnsMode:'strict',dns:'https://127.0.0.1'};
 for (const bad of [{dns:'http://dns.test'},{dns:'https://login:password@dns.test'},
-    {jellyfinHost:'domain.test:443/path'},{ca:'-----BEGIN PRIVATE KEY-----'},{dnsMode:'bad'}])
+    {jellyfinHost:'domain.test:443/path'},{ca:'-----BEGIN PRIVATE KEY-----'},{dnsMode:'bad'},{dnsMode:'udp',dns:'dns.test'},{dnsMode:'udp',dns:'256.1.1.1'}])
     assert.throws(()=>network.profileFields({...p,...bad}));
 async function main() {
     const key = dir+'/key.pem', cert = dir+'/cert.pem';
@@ -64,13 +64,32 @@ async function main() {
                 assert.equal(id,p.server);
                 p.dns+='/bad';
                 p.dnsMode='auto';
-                net.check(p,function(e){assert.equal(e,'dns');});
+                net.check(p,function(e){
+                    assert.equal(e,'dns');
+                    p.dnsMode='udp';
+                    p.dns='192.0.2.1';
+                    var udp=require('dgram'), EventEmitter=require('events').EventEmitter;
+                    udp.createSocket=function(){
+                        var socket=new EventEmitter();
+                        socket.close=function(){};
+                        socket.send=function(data,start,len,port,address,cb){
+                            assert.equal(port,53); assert.equal(address,p.dns);
+                            var result=new Buffer('${reply.toString('hex')}','hex');
+                            cb();
+                            data.copy(result,0,0,2);
+                            socket.emit('message',result,{address:'192.0.2.2',port:53});
+                            socket.emit('message',result,{address:address,port:53});
+                        };
+                        return socket;
+                    };
+                    net.check(p,function(err,id){assert.ifError(err);assert.equal(id,p.server);});
+                });
             }); });`;
         const child = spawn(process.env.WEBOS_NODE || process.execPath,['-e',script],{stdio:'inherit'});
         const code = await new Promise(resolve=>child.on('close',resolve));
         assert.equal(code,0,JSON.stringify(requests));
-        assert.deepEqual(requests,['/dns-query','/System/Info/Public','/bad']);
-        console.log('PASS isolated DNS over HTTPS, TLS, Host, malformed reply and strict connection probe');
+        assert.deepEqual(requests,['/dns-query','/System/Info/Public','/bad','/System/Info/Public']);
+        console.log('PASS isolated UDP and DNS over HTTPS, TLS, Host, malformed reply and strict connection probe');
     } finally { fixture.close(); }
 }
 main().finally(()=>fs.rmSync(dir,{recursive:true,force:true})).catch(e=>{console.error(e);process.exitCode=1;});

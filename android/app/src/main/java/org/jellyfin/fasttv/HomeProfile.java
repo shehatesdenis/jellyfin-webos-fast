@@ -89,7 +89,9 @@ final class HomeProfile {
             builder.sslSocketFactory(ssl.getSocketFactory(),(X509TrustManager)factory.getTrustManagers()[0]);
         }
         String mode = p.optString("dnsMode","system");
-        if (!mode.equals("system")) {
+        if (mode.equals("udp")) {
+            builder.dns(new PlainDns(p.getString("dns")));
+        } else if (!mode.equals("system")) {
             HttpUrl endpoint = HttpUrl.get(p.getString("dns"));
             if (!endpoint.isHttps() || !endpoint.username().isEmpty() || !endpoint.password().isEmpty() ||
                     endpoint.query()!=null || endpoint.fragment()!=null || !mode.matches("auto|strict"))
