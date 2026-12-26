@@ -48,7 +48,8 @@ var player = (function () {
         overlay.focus();
         bar.textContent = 'Загрузка…';
         var alive = true, started = false, report, fade, source, info, direct, timer;
-        var segments = [], activeSegment;
+        var segments = [], activeSegment, queue, nextId, advancing = false;
+        var episode = item.Type === 'Episode';
         var session = tv.credentials();
         var position = start;
         var stall;
@@ -63,7 +64,7 @@ var player = (function () {
         function reportState(suffix) {
             tv.api('/Sessions/Playing' + suffix, playbackState(false)).catch(function () {});
         }
-        function finish(error) {
+        function finish(error, completed) {
             if (!alive) return;
             alive = false;
             current = null;
@@ -79,15 +80,44 @@ var player = (function () {
             video.pause();
             video.removeAttribute('src');
             video.load();
-            overlay.parentNode.removeChild(overlay);
+            var advance = completed && queue && stopped && !document.hidden;
+            function remove() {
+                if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+            }
+            if (advance) {
+                skip.hidden = video.hidden = true;
+                bar.hidden = false;
+                bar.textContent = 'Сохраняем просмотр…';
+                overlay.focus();
+                overlay.onclick = null;
+                overlay.onkeydown = function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.keyCode === 27 || e.keyCode === 461 || e.keyCode === 413) {
+                        advance = false;
+                        remove();
+                        if (document.querySelector('#screen button')) document.querySelector('#screen button').focus();
+                    }
+                };
+            } else remove();
             if (error || !stopped) {
                 if (stopped) stopped.catch(function () {});
                 return done(error, position);
             }
-            stopped.then(function () { done(false, position); },
-                function () { done(false, position, saveStop); });
+            var saved = stopped.then(function () {}, function () { return saveStop; });
+            Promise.all([saved, advance && queue]).then(function (result) {
+                remove();
+                done(false, position, result[0], advance ? nextId : null);
+            });
         }
-        current = function () { finish(false); };
+        function endPosition() {
+            return item.RunTimeTicks || Math.round((video.duration || video.currentTime) * 1e7) || position;
+        }
+        current = function (next) {
+            if (next && episode && ((activeSegment && activeSegment.Type === 'Outro') ||
+                    (video.duration > 0 && video.duration - video.currentTime < 1))) position = endPosition();
+            finish(false);
+        };
         function show() {
             bar.hidden = false;
             bar.textContent = (sync ? 'SyncPlay  ·  ' : '') + (video.paused ? 'Ⅱ  ' : '▶  ') + item.Name + '    ' + time(video.currentTime) +
@@ -108,13 +138,14 @@ var player = (function () {
             show();
         }
         function requestSeek(seconds) {
-            if (!started) return;
+            if (!started || advancing) return;
             seconds = Math.max(0, Math.min(video.duration || Infinity, seconds));
+            if (sync && video.duration > 0 && seconds >= video.duration) return ended();
             if (sync) sync.request('Seek', seconds);
             else seek(seconds);
         }
         function toggle(pause) {
-            if (!source) return;
+            if (!source || advancing) return;
             if (sync) return sync.request(pause ? 'Pause' : 'Unpause');
             if (pause) video.pause(); else resume();
         }
@@ -127,16 +158,22 @@ var player = (function () {
                 var part = segments[i];
                 if (ticks >= part.StartTicks && ticks < part.EndTicks) { active = part; break; }
             }
+            if (active && active.Type === 'Outro') {
+                var canAdvance = episode && (sync ? sync.hasNext() : nextId);
+                if (item.Type !== 'Movie' && !canAdvance) active = null;
+            }
             if (active === activeSegment) return;
             activeSegment = active;
             skip.hidden = !active;
-            skip.textContent = !active ? '' : active.Type === 'Intro' ? 'Пропустить интро ↑' : 'Пропустить титры ↑';
+            skip.textContent = !active ? '' : active.Type === 'Intro' ? 'Пропустить интро ↑' :
+                episode ? 'Запуск следующей серии ↑' : 'Пропустить титры ↑';
             if (window.FastTV) window.FastTV.skipLabel(skip.textContent);
         }
         skip.onclick = function (e) {
             e.stopPropagation();
             updateSkip();
-            if (!activeSegment) return;
+            if (!activeSegment || advancing) return;
+            if (episode && activeSegment.Type === 'Outro') return ended();
             requestSeek(activeSegment.EndTicks / 1e7);
             updateSkip();
             overlay.focus();
@@ -159,7 +196,7 @@ var player = (function () {
             if (start) seek(start / 1e7);
         };
         video.ontimeupdate = function () {
-            if (!alive || !started || video.seeking) return;
+            if (!alive || !started || advancing || video.seeking) return;
             position = Math.round(video.currentTime * 1e7);
             if (sync) sync.tick();
             updateSkip();
@@ -176,6 +213,12 @@ var player = (function () {
             clearTimeout(timer);
             if (!started) {
                 started = true;
+                if (episode && !sync) {
+                    queue = tv.episodeQueue(item, 2).then(function (ids) {
+                        nextId = ids[1];
+                        updateSkip();
+                    });
+                }
                 if (sync) sync.start(video, seek, resume);
                 reportState('');
                 report = setInterval(function () { if (!video.paused) reportState('/Progress'); }, 10000);
@@ -184,11 +227,14 @@ var player = (function () {
             show();
         };
         video.onpause = function () { if (alive && started && !video.ended) { reportState('/Progress'); show(); } };
-        video.onseeked = function () { if (alive && started) { if (sync) sync.ready(); position = Math.round(video.currentTime * 1e7); updateSkip(); reportState('/Progress'); } };
-        video.onended = function () {
-            position = item.RunTimeTicks || Math.round(video.currentTime * 1e7) || position;
-            if (sync) sync.ended(); else finish(false);
-        };
+        video.onseeked = function () { if (alive && started && !advancing) { if (sync) sync.ready(); position = Math.round(video.currentTime * 1e7); updateSkip(); reportState('/Progress'); } };
+        function ended() {
+            if (!alive || advancing) return;
+            advancing = true;
+            position = endPosition();
+            if (sync) sync.ended(); else finish(false, true);
+        }
+        video.onended = ended;
         video.onerror = function () { finish(true); };
         timer = setTimeout(function () { finish(true); }, 45000);
         tv.api('/MediaSegments/' + encodeURIComponent(item.Id)).then(function (data) {
@@ -228,5 +274,5 @@ var player = (function () {
         else if (video && document.hidden) video.pause();
     });
     window.addEventListener('pagehide', function () { if (current) current(); });
-    return { play: play, time: time, stop: function () { if (current) current(); } };
+    return { play: play, time: time, stop: function (next) { if (current) current(next); } };
 }());

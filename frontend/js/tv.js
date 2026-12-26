@@ -877,9 +877,30 @@ var tv = (function () {
         trigger.className = 'audioChoice';
     }
 
-    function details(id, previous, selection) {
+    // Ask Jellyfin for its actual series order, including the next season.
+    // The first result must be the current episode, never restart at episode one.
+    function episodeQueue(item, limit) {
+        var ids = [item.Id];
+        if (item.Type !== 'Episode' || !item.SeriesId) return Promise.resolve(ids);
+        var path = '/Shows/' + encodeURIComponent(item.SeriesId) + '/Episodes?userId=' + session.id +
+            '&startItemId=' + encodeURIComponent(item.Id) + '&isMissing=false&enableImages=false&enableUserData=false';
+        return api(path + (limit ? '&limit=' + limit : '')).then(function (data) {
+            var list = data && data.Items;
+            if (!Array.isArray(list) || !list[0] || list[0].Id !== item.Id) return ids;
+            for (var i = 1; i < list.length; i++) {
+                var ep = list[i];
+                if (!ep || !ep.Id || ep.Id === item.Id || ep.IsMissing || ep.LocationType === 'Virtual' ||
+                        (ep.Type && ep.Type !== 'Episode') || (ep.SeriesId && ep.SeriesId !== item.SeriesId)) continue;
+                ids.push(ep.Id);
+                if (limit && ids.length >= limit) break;
+            }
+            return ids;
+        }, function () { return ids; });
+    }
+
+    function details(id, previous, selection, autoplay) {
         selection = selection || {};
-        var key = screen('Загрузка…', previous);
+        var key = screen(autoplay ? 'Запуск следующей серии…' : 'Загрузка…', previous);
         btn('Назад', back);
         function reload() { details(id, previous, selection); }
         api('/Items/' + encodeURIComponent(id) + '?userId=' + session.id + '&fields=MediaStreams,MediaSources,Overview').then(function (item) {
@@ -897,18 +918,25 @@ var tv = (function () {
                 var subtitle = -1, problem = node('p'), playing = false;
                 function play(start, force) {
                     if (playing) return;
-                    if (syncPlay.group()) {
+                    playing = true;
+                    var group = syncPlay.group();
+                    if (group) {
                         problem.textContent = 'Запрашиваем воспроизведение для группы…';
-                        syncPlay.play(item, start, selection.audio, subtitle);
+                        episodeQueue(item).then(function (ids) {
+                            playing = false;
+                            if (key !== revision || group !== syncPlay.group() || document.hidden) return;
+                            syncPlay.play(ids, start, selection.audio, subtitle);
+                        });
                         return;
                     }
-                    playing = true;
                     problem.textContent = 'Подготовка видео…';
-                    player.play(item, start, selection.audio, subtitle, force, function (error, ticks, saveStop) {
+                    player.play(item, start, selection.audio, subtitle, force, function (error, ticks, saveStop, nextId) {
                         if (revision !== key) return;
                         function saved() {
                             playbackChanged = true;
-                            reload();
+                            if (nextId && !document.hidden) {
+                                details(nextId, previous, {subtitle:selection.subtitle}, true);
+                            } else reload();
                         }
                         if (saveStop) {
                             problem.textContent = 'Jellyfin не подтвердил сохранение просмотра';
@@ -944,14 +972,27 @@ var tv = (function () {
                 audioPicker(item, selection);
                 var subs = streams.filter(function (s) { return s.Type === 'Subtitle'; });
                 if (subs.length) {
+                    function subtitleKey(stream) {
+                        return [stream.Language, stream.Title, stream.DisplayTitle].join('|');
+                    }
                     var pos = -1;
-                    var sub = btn('Субтитры · Выкл', function () {
+                    if (selection.subtitle) {
+                        var matches = subs.filter(function (stream) { return subtitleKey(stream) === selection.subtitle; });
+                        if (matches.length === 1) pos = subs.indexOf(matches[0]);
+                    }
+                    var sub = btn('', function () {
                         pos = (pos + 1) % (subs.length + 1);
+                        selection.subtitle = subs[pos] ? subtitleKey(subs[pos]) : null;
+                        showSubtitle();
+                    });
+                    function showSubtitle() {
                         var s = subs[pos];
                         subtitle = s ? s.Index : -1;
                         sub.textContent = 'Субтитры · ' + (s ? s.DisplayTitle || s.Language || s.Index : 'Выкл');
-                    });
+                    }
+                    showSubtitle();
                 }
+                if (autoplay && item.Type === 'Episode' && !document.hidden && !syncPlay.group()) play(0);
             }
             function favorite() { return state.IsFavorite ? 'Убрать из избранного' : 'В избранное'; }
             var saving = false;
@@ -976,6 +1017,6 @@ var tv = (function () {
         }, failed(key, reload));
     }
 
-    return { networkSettings:networkSettings, playbackChanged:function () { playbackChanged = true; }, syncScreen:syncScreen, savedAudio:savedAudio, checkOnLaunch:checkOnLaunch, serverUpdates:serverUpdates, connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
+    return { episodeQueue:episodeQueue, networkSettings:networkSettings, playbackChanged:function () { playbackChanged = true; }, syncScreen:syncScreen, savedAudio:savedAudio, checkOnLaunch:checkOnLaunch, serverUpdates:serverUpdates, connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
         credentials: function () { return session; } };
 }());
