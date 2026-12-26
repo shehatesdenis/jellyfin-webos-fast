@@ -19,6 +19,12 @@ Browse with a remote, play directly and find new titles through Seerr.
 
 <sub>Actual client screens rendered with fictional titles and original demo artwork. The interface is in Russian.</sub>
 
+## Viewers and connection settings in 1.6.0
+
+Use **Профиль → Добавить аккаунт** to sign in another viewer on the same server. Select **Кто смотрит?** to switch, or choose a viewer when reconnecting. Anyone with the remote can access saved viewers. Sign out removes only the selected account.
+
+Open **Настройки подключения** from the server picker, login or profile. Configure Jellyfin over HTTPS, an optional app-specific CA, a DNS-over-HTTPS endpoint and the optional Authentik pairing service. Test the connection before saving. Reset restores the Home defaults or the public server picker. See [FAST.md](FAST.md) for the controls.
+
 ## Home and requests
 
 **Главная** picks an unwatched movie from your library and shows six recent additions. The two active requests on the right use dimmed covers. Select **Заявки** to browse your requests. **Jellyfin Web** opens the server interface for features outside the fast catalogue, including other media libraries. It has a separate session and depends on the device browser.
@@ -92,7 +98,7 @@ At startup, **Обновить** starts installation of a newer signed release. 
 
 Open **Обновления** from the server picker, sign-in screen or profile. Confirm the new version to install it in place. Android TV may ask for permission to install packages and opens the system installer. On webOS, use Homebrew Channel or install the IPK over the existing app with webOS Dev Manager.
 
-**Moving from an older custom build?** Install your own Home build of 1.4.1 first and open it once to save the profile and CA locally. Future public updates can reuse them. Keep the same app ID and Android signing key. Never uninstall or clear app data. A revoked or expired session still requires sign-in.
+**Moving from an older custom build?** Install your current Home build first and open it once to save the profile and CA locally. Future public updates can reuse them. Keep the same app ID and Android signing key. Never uninstall or clear app data. A revoked or expired session still requires sign-in.
 
 The client checks a signed release list and the package SHA-256. Android also checks the app ID, version and signer. Fork maintainers should configure their own repository and verification key before building. Run `node tools/sign-updates.js /path/to/private-key /path/to/public-packages` with both public artifacts and publish the resulting `updates.json` on main. Keep the signing key outside Git.
 

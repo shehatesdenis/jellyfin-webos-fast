@@ -177,7 +177,14 @@ function initServer() {
 
     navigationInit();
 
-    if (storage.exists('connected_servers')) {
+    if (sessionStorage.getItem('fast:reconnect')) {
+        sessionStorage.removeItem('fast:reconnect');
+        if (transport.defaultServer()) {
+            document.querySelector('#baseurl').value = transport.defaultServer();
+            document.querySelector('#auto_connect').checked = true;
+            handleServerSelect();
+        } else renderServerList(getConnectedServers());
+    } else if (storage.exists('connected_servers')) {
         connected_servers = storage.get('connected_servers')
         var first_server = connected_servers[Object.keys(connected_servers)[0]]
         document.querySelector('#baseurl').value = transport.canonical(first_server.baseurl, first_server.id);
@@ -270,7 +277,7 @@ function getServerInfo(baseurl, auto_connect) {
         },
         error: handleFailure,
         abort: handleAbort,
-        timeout: 5000
+        timeout: baseurl === transport.defaultServer() ? 13000 : 5000
     });
 }
 

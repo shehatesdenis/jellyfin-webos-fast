@@ -1,6 +1,6 @@
 # Optional Authentik pairing
 
-This component integrates with Jellyfin SSO Authentication (provider name `Authentik`) using its OIDC start, redirect and Auth endpoints. It requires its own HTTPS hostname, a reverse proxy and a configured private build. It does not use Quick Connect. The ordinary Jellyfin client and normal web login can stay in place.
+This component integrates with Jellyfin SSO Authentication (provider name `Authentik`) using its OIDC start, redirect and Auth endpoints. It requires its own HTTPS hostname, a reverse proxy and a configured connection profile. It does not use Quick Connect. The ordinary Jellyfin client and normal web login can stay in place.
 
 ## Server
 
@@ -11,6 +11,8 @@ This component integrates with Jellyfin SSO Authentication (provider name `Authe
 
 ## Private IPK
 
-Copy the frontend and services into a separate private build directory. In that copy create `services/local-profile.json` with fields `server` (lowercase Jellyfin ID without hyphens), `jellyfinHost`, `pairHost` (hostnames only) and `ca` (public PEM CA certificate as a JSON string). Use HTTPS on port 443 at both hosts with Jellyfin at the root path. Never include a private key. The certificate is used by the app's local webOS service, which binds to loopback only. Phone trust is independent.
+Copy the frontend and services into a separate private build directory. In that copy create `services/local-profile.json` with fields `server` (lowercase Jellyfin ID without hyphens), `jellyfinHost`, `pairHost` (hostnames with optional HTTPS ports) and `ca` (public PEM CA certificate as a JSON string). Use HTTPS at both hosts with Jellyfin at the root path. Never include a private key. The certificate is used by the app's local webOS service, which binds to loopback only. Phone trust is independent.
+
+Both platforms also accept optional fields `authEnabled` (defaults to true with a pairing host), `dns` (an HTTPS resolver URL) and `dnsMode` (`system`, `auto` with system fallback, or `strict`). The resolver uses system trust independently of the media CA. Only the two configured hosts use this resolver. Omit these fields for system DNS. Connection settings on the TV override the bundled profile until reset.
 
 Package from the private directory with `ares-package --no-minify --outdir build services frontend`. Keep that IPK private. The public build must contain no local profile. Verify the TLS chain, QR sign-in and regular login before distribution. The client relies on the plugin's current callback format. Re-test after plugin upgrades.
