@@ -1,7 +1,7 @@
 {
   "name": "org.jellyfin.webos.fast",
   "version": "1.6.0",
-  "description": "Jellyfin WebOS client",
+  "description": "Jellyfin Fast for LG webOS, Android TV and Google TV",
   "scripts": {
     "check": "ares-package --check",
     "package": "ares-package --no-minify --outdir build/ services frontend",

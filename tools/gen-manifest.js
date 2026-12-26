@@ -16,10 +16,10 @@ fs.writeFileSync(
     type: appinfo.type,
     title: appinfo.title,
     appDescription: appinfo.appDescription,
-    iconUri: `https://raw.githubusercontent.com/shehatesdenis/jellyfin-webos-fast/v${appinfo.version}/frontend/submission-icon.png`,
-    sourceUrl: 'https://github.com/shehatesdenis/jellyfin-webos-fast',
+    iconUri: `https://raw.githubusercontent.com/shehatesdenis/jellyfin-fast/v${appinfo.version}/frontend/submission-icon.png`,
+    sourceUrl: 'https://github.com/shehatesdenis/jellyfin-fast',
     rootRequired: false,
-    ipkUrl: `https://github.com/shehatesdenis/jellyfin-webos-fast/releases/download/v${appinfo.version}/${ipkfile}`,
+    ipkUrl: `https://github.com/shehatesdenis/jellyfin-fast/releases/download/v${appinfo.version}/${ipkfile}`,
     ipkHash: {
       sha256: ipkhash,
     },

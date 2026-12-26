@@ -500,7 +500,7 @@ var tv = (function () {
             if (r.profileError) return retry('Не удалось сохранить профиль. Обновление остановлено.');
             if (r.manual) {
                 status.textContent = 'Homebrew Channel не смог установить обновление. Проверьте его доступность или установите IPK поверх текущей версии через webOS Dev Manager.';
-                node('p','github.com/shehatesdenis/jellyfin-webos-fast/releases/latest').className = 'ssoLink';
+                node('p','github.com/shehatesdenis/jellyfin-fast/releases/latest').className = 'ssoLink';
                 return;
             }
             if (r.installer) return retry('Подтвердите обновление в системном окне Android.');
