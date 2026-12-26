@@ -9,8 +9,8 @@ android {
         applicationId 'org.jellyfin.fasttv'
         minSdk 24
         targetSdk 35
-        versionCode 10500
-        versionName '1.5.0'
+        versionCode 10600
+        versionName '1.6.0'
         resValue "string", "fast_version", versionName
     }
     compileOptions {
@@ -23,6 +23,7 @@ android {
 
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0'
     implementation 'org.nanohttpd:nanohttpd:2.3.1'
     implementation 'androidx.media3:media3-exoplayer:1.6.1'
     implementation 'androidx.media3:media3-exoplayer-hls:1.6.1'
@@ -40,7 +41,7 @@ tasks.register('catalogue', Sync) {
                 if (line.contains('webOSTVjs-')) return ''
                 if (line.trim() == '<head>') return """<head>
                     <meta name="viewport" content="width=device-width, initial-scale=1">
-                    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http: https:; img-src http: https: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; base-uri 'none'">"""
+                    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http: https:; img-src http: https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; base-uri 'none'">"""
                 if (line.contains('src="js/ajax.js"')) return '<script src="android.js"></script>' + line
                 return line
             }
@@ -62,27 +63,22 @@ tasks.register('trustConfig') {
         new File(dir, 'raw').mkdirs()
         new File(dir, 'xml').mkdirs()
         def endpoints = null
-        def domains = ''
         if (profilePath.isPresent()) {
             def profileFile = rootProject.file(profilePath.get())
             def p = new groovy.json.JsonSlurper().parse(profileFile)
             if (!(p.server ==~ /[0-9a-f]{32}/) ||
-                ![p.jellyfinHost, p.pairHost].every { it ==~ /[a-zA-Z0-9.-]+/ } ||
+                ![p.jellyfinHost, p.pairHost].every { it ==~ /[a-zA-Z0-9.-]+(:[1-9][0-9]{0,4})?/ } ||
                 !p.ca || p.ca.contains('PRIVATE KEY')) throw new GradleException('Invalid local profile')
             def ca = java.security.cert.CertificateFactory.getInstance('X.509')
                 .generateCertificate(new ByteArrayInputStream(p.ca.getBytes('UTF-8')))
             new File(dir, 'raw/local_ca.der').bytes = ca.encoded
-            def server = "https://${p.jellyfinHost}"
-            endpoints = [server:p.server, jellyfin:server, local:server, pairing:"https://${p.pairHost}".toString()]
-            domains = """<domain-config cleartextTrafficPermitted="false">
-                <domain includeSubdomains="false">${p.jellyfinHost}</domain><domain includeSubdomains="false">${p.pairHost}</domain>
-                <trust-anchors><certificates src="@raw/local_ca"/></trust-anchors>
-                </domain-config>"""
+            endpoints = [server:p.server, jellyfinHost:p.jellyfinHost, pairHost:p.pairHost,
+                         dns:p.dns ?: '', dnsMode:p.dnsMode ?: 'system', authEnabled:p.authEnabled != false]
         }
         new File(dir, 'raw/profile.json').text = groovy.json.JsonOutput.toJson(endpoints)
         new File(dir, 'xml/network_security_config.xml').text = """<network-security-config>
             <base-config cleartextTrafficPermitted="true"><trust-anchors><certificates src="system"/></trust-anchors></base-config>
-            ${domains}</network-security-config>"""
+            </network-security-config>"""
     }
 }
 preBuild.dependsOn 'trustConfig'

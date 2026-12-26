@@ -34,8 +34,9 @@ public final class MainActivity extends Activity {
     private ExoPlayer player;
     private int ticket;
     private String profile = "null";
-    private HomeProfile home;
-    private boolean profileReady;
+    private volatile HomeProfile home;
+    private String embedded = "null";
+    private volatile boolean profileReady;
     private Updates updater;
     private WebSocket syncSocket;
     private int syncId;
@@ -64,9 +65,7 @@ public final class MainActivity extends Activity {
             }
         });
         try (InputStream in = getResources().openRawResource(R.raw.profile)) {
-            home = HomeProfile.open(this, read(in));
-            if (home != null) profile = home.endpoints;
-            profileReady = home == null || home.persisted;
+            embedded = read(in);
         } catch (Exception e) {
             Toast.makeText(this, "Не удалось восстановить профиль. Установите домашнюю сборку поверх текущей.", Toast.LENGTH_LONG).show();
         }
@@ -217,7 +216,7 @@ public final class MainActivity extends Activity {
                     Request request = new Request.Builder().url(address).build();
                     OkHttpClient.Builder client = new OkHttpClient.Builder().followRedirects(false)
                         .pingInterval(20, TimeUnit.SECONDS);
-                    if (home != null) home.configureSocket(client, request.url());
+                    if (home != null) client = home.configureSocket(client, request.url());
                     syncSocket = client.build().newWebSocket(request, new WebSocketListener() {
                         private void event(String type, String data) {
                             ui.post(() -> js("androidSync(" + id + ",'" + type + "'," + JSONObject.quote(data) + ")"));
@@ -291,27 +290,49 @@ public final class MainActivity extends Activity {
                 skip.setVisibility(!text.isEmpty() && player != null ? View.VISIBLE : View.GONE);
             });
         }
-        @JavascriptInterface public void pair(int id, String action, String body) {
+        @JavascriptInterface public void reloadCatalogue() {
+            ui.post(() -> { if (!isDestroyed()) catalogue.reload(); });
+        }
+        @JavascriptInterface public String configure(String custom) {
+            try {
+                HomeProfile next = HomeProfile.open(MainActivity.this,embedded,custom);
+                HomeProfile old = home;
+                home = next;
+                profile = next == null ? "null" : next.endpoints;
+                profileReady = next == null || next.persisted;
+                if (old != null) old.stop();
+                return next == null ? "null" : next.settings;
+            } catch (Exception ex) { profileReady = false; return ""; }
+        }
+        @JavascriptInterface public void checkProfile(int id, String json) {
             io.execute(() -> {
-                HttpURLConnection c = null;
+                String result = "{error:'profile'}";
+                try {
+                    HomeProfile candidate = new HomeProfile(new JSONObject(json),true);
+                    try (Response response = candidate.check()) {
+                        result = "{error:'server'}";
+                        if (response.isSuccessful()) {
+                            String server = new JSONObject(read(response.body().byteStream())).getString("Id");
+                            result = "{server:"+JSONObject.quote(server)+"}";
+                        }
+                    } catch (UnknownHostException ex) { result = "{error:'dns'}"; }
+                    catch (IOException ex) { result = "{error:'network'}"; }
+                    finally { candidate.stop(); }
+                } catch (Exception ignored) { }
+                String script = "androidReply("+id+","+result+")";
+                ui.post(() -> js(script));
+            });
+        }
+        @JavascriptInterface public void pair(int id, String action, String body) {
+            HomeProfile selected = home;
+            io.execute(() -> {
                 String response = "null";
                 try {
-                    if (!action.matches("new|poll|cancel")) throw new IOException();
-                    if (home == null) throw new IOException();
-                    c = home.pair(action);
-                    c.setInstanceFollowRedirects(false);
-                    c.setConnectTimeout(5000);
-                    c.setReadTimeout(15000);
-                    c.setRequestMethod("POST");
-                    c.setRequestProperty("Content-Type", "application/json");
-                    c.setDoOutput(true);
-                    try (OutputStream out = c.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
-                    if (c.getResponseCode() == 200) {
-                        try (InputStream in = c.getInputStream()) { response = new JSONObject(read(in)).toString(); }
+                    if (!action.matches("new|poll|cancel") || selected == null) throw new IOException();
+                    try (Response r = selected.pair(action, body)) {
+                        if (r.code()==200) response = new JSONObject(read(r.body().byteStream())).toString();
                     }
-                } catch (Exception ignored) {
-                    // The catalogue presents a retry action. Never log pairing data.
-                } finally { if (c != null) c.disconnect(); }
+                } catch (Exception ignored) { }
                 String result = "androidReply(" + id + "," + response + ")";
                 ui.post(() -> js(result));
             });

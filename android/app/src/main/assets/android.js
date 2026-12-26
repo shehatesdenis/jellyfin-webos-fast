@@ -11,6 +11,14 @@
             else pending.reject(new Error('Android request failed'));
         }
     };
+    window.androidCheckProfile = function (data) {
+        return new Promise(function (resolve, reject) {
+            var id = ++serial;
+            var timer = setTimeout(function () { delete calls[id]; reject(); }, 15000);
+            calls[id] = { resolve:function (value) { clearTimeout(timer); resolve(value); }, reject:reject };
+            FastTV.checkProfile(id, JSON.stringify(data));
+        });
+    };
     window.androidPair = function (action, data) {
         return new Promise(function (resolve, reject) {
             var id = ++serial;
@@ -27,8 +35,11 @@
         platformBack: function () { FastTV.exit(); },
         service: {request:function (_, options) {
             if (options.method === 'transport') {
+                var custom = options.parameters.custom;
+                var settings = FastTV.configure ? FastTV.configure(custom ? JSON.stringify(custom) : '') : 'null';
+                if (!settings) return options.onSuccess({invalidProfile:true, configured:false});
                 var profile = JSON.parse(FastTV.profile());
-                options.onSuccess({configured:!!profile, endpoints:profile});
+                options.onSuccess({configured:!!profile, endpoints:profile, profile:JSON.parse(settings)});
             } else if (options.method === 'discover') {
                 discovery = options;
                 FastTV.discover();
@@ -39,7 +50,7 @@
     window.androidKey = function (keyCode, repeat) {
         var target = document.activeElement;
         if (!target) return;
-        if (keyCode === 13 && target.tagName === "INPUT" && /^(text|password|url|search)$/.test(target.type)) return FastTV.keyboard();
+        if (keyCode === 13 && (target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && /^(text|password|url|search)$/.test(target.type)))) return FastTV.keyboard();
         var event = new KeyboardEvent('keydown', { bubbles:true, cancelable:true, repeat:repeat });
         Object.defineProperty(event, 'keyCode', {value:keyCode});
         if (target.dispatchEvent(event) && keyCode === 13 && !repeat && target.type !== 'checkbox') target.click();

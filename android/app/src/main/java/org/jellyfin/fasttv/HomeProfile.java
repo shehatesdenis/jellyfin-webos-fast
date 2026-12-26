@@ -11,77 +11,135 @@ import java.net.*;
 import java.security.*;
 import java.security.cert.CertificateFactory;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import javax.net.ssl.*;
+import okhttp3.Dns;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.dnsoverhttps.DnsOverHttps;
 
-// A Home install seeds private app storage. A later generic APK no longer has
-// the resource trust anchor, so only its two saved hosts use this TLS context.
+// The custom resolver and CA are scoped to this profile, never to the WebView,
+// Android's trust store, the update feed or arbitrary URLs from the catalogue.
 final class HomeProfile {
     private final String origin, pairing;
-    private final SSLSocketFactory tls;
-    private final X509TrustManager trust;
-    private final Relay relay;
-    final String endpoints;
-    final boolean persisted;
+    private final OkHttpClient client;
+    private Relay relay;
+    final String settings;
+    String endpoints;
+    boolean persisted = true;
 
-    static HomeProfile open(Context context, String embedded) throws Exception {
+    static HomeProfile open(Context context, String embedded, String custom) throws Exception {
         SharedPreferences store = context.getSharedPreferences("home-v1", Context.MODE_PRIVATE);
         String data = store.getString("profile", null);
-        boolean bundled = !"null".equals(embedded.trim());
-        boolean saved = true;
-        if (bundled) {
+        if (!"null".equals(embedded.trim())) {
             JSONObject p = new JSONObject(embedded);
             int resource = context.getResources().getIdentifier("local_ca","raw",context.getPackageName());
             try (InputStream in = context.getResources().openRawResource(resource)) {
                 byte[] cert = CertificateFactory.getInstance("X.509").generateCertificate(in).getEncoded();
                 p.put("ca", Base64.encodeToString(cert, Base64.NO_WRAP));
             }
-            String seed = p.toString();
-            if (!seed.equals(data)) saved = store.edit().putString("profile",seed).commit();
-            data = seed;
+            data = p.toString();
         }
-        return data == null ? null : new HomeProfile(new JSONObject(data), bundled, saved);
+        if (data == null) return custom.isEmpty() ? null : new HomeProfile(new JSONObject(custom),false);
+        JSONObject p = new JSONObject(data);
+        // Migrate the original Home profile saved by 1.4.x and 1.5.0.
+        if (p.has("jellyfin")) {
+            p.put("jellyfinHost",new URL(p.getString("jellyfin")).getHost());
+            p.put("pairHost",new URL(p.getString("pairing")).getHost());
+            p.remove("jellyfin"); p.remove("pairing"); p.remove("local");
+        }
+        String ca = p.optString("ca");
+        if (!ca.isEmpty() && !ca.startsWith("-----BEGIN"))
+            p.put("ca","-----BEGIN CERTIFICATE-----\n"+ca+"\n-----END CERTIFICATE-----");
+        HomeProfile home = new HomeProfile(custom.isEmpty() ? p : new JSONObject(custom), false);
+        String seed = p.toString();
+        if (!seed.equals(store.getString("profile",null)))
+            home.persisted = store.edit().putString("profile",seed).commit();
+        return home;
     }
 
-    private HomeProfile(JSONObject p, boolean bundled, boolean saved) throws Exception {
-        persisted = saved;
-        origin = p.getString("jellyfin");
-        pairing = p.getString("pairing");
-        if (!origin.matches("https://[a-zA-Z0-9.-]+") || !pairing.matches("https://[a-zA-Z0-9.-]+"))
-            throw new IOException("Invalid profile");
-        byte[] der = Base64.decode(p.getString("ca"),Base64.DEFAULT);
-        p.remove("ca");
-        KeyStore keys = KeyStore.getInstance(KeyStore.getDefaultType());
-        keys.load(null,null);
-        keys.setCertificateEntry("home",CertificateFactory.getInstance("X.509")
-            .generateCertificate(new ByteArrayInputStream(der)));
-        TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        factory.init(keys);
-        SSLContext ssl = SSLContext.getInstance("TLS");
-        ssl.init(null, factory.getTrustManagers(), null);
-        trust = (X509TrustManager)factory.getTrustManagers()[0];
-        tls = ssl.getSocketFactory();
-        relay = bundled ? null : new Relay();
-        if (relay != null) {
+    private static String host(String name) throws IOException {
+        if (name.length()>259 || !name.matches("[A-Za-z0-9.-]+(:[1-9][0-9]{0,4})?") || name.contains(".."))
+            throw new IOException("Invalid host");
+        HttpUrl url = HttpUrl.get("https://"+name);
+        return "https://"+url.host()+(url.port()==443 ? "" : ":"+url.port());
+    }
+
+    HomeProfile(JSONObject p, boolean probe) throws Exception {
+        settings = p.toString();
+        origin = host(p.getString("jellyfinHost"));
+        pairing = p.optBoolean("authEnabled",true) && !p.optString("pairHost").isEmpty() ?
+            host(p.getString("pairHost")) : null;
+        OkHttpClient.Builder builder = new OkHttpClient.Builder().followRedirects(false)
+            .connectTimeout(8,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS);
+        String pem = p.optString("ca");
+        if (!pem.isEmpty()) {
+            if (pem.length()>32768 || !pem.matches("-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\\r\\n]+-----END CERTIFICATE-----\\s*"))
+                throw new IOException("Invalid CA");
+            KeyStore keys = KeyStore.getInstance(KeyStore.getDefaultType());
+            keys.load(null,null);
+            keys.setCertificateEntry("home",CertificateFactory.getInstance("X.509")
+                .generateCertificate(new ByteArrayInputStream(pem.getBytes("US-ASCII"))));
+            TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            factory.init(keys);
+            SSLContext ssl = SSLContext.getInstance("TLS");
+            ssl.init(null, factory.getTrustManagers(), null);
+            builder.sslSocketFactory(ssl.getSocketFactory(),(X509TrustManager)factory.getTrustManagers()[0]);
+        }
+        String mode = p.optString("dnsMode","system");
+        if (!mode.equals("system")) {
+            HttpUrl endpoint = HttpUrl.get(p.getString("dns"));
+            if (!endpoint.isHttps() || !endpoint.username().isEmpty() || !endpoint.password().isEmpty() ||
+                    endpoint.query()!=null || endpoint.fragment()!=null || !mode.matches("auto|strict"))
+                throw new IOException("Invalid DNS");
+            if (endpoint.encodedPath().equals("/")) endpoint = endpoint.newBuilder().encodedPath("/dns-query").build();
+            OkHttpClient transport = new OkHttpClient.Builder().followRedirects(false)
+                .callTimeout(3200,TimeUnit.MILLISECONDS).build();
+            Dns resolver = new DnsOverHttps.Builder().client(transport).url(endpoint).includeIPv6(false)
+                .resolvePrivateAddresses(true).post(true).build();
+            builder.dns(new Dns() {
+                private long retryAt;
+                @Override public synchronized List<InetAddress> lookup(String name) throws UnknownHostException {
+                    if (System.currentTimeMillis() >= retryAt) {
+                        try { return resolver.lookup(name); }
+                        catch (UnknownHostException failure) {
+                            if (probe || !mode.equals("auto")) throw failure;
+                            retryAt = System.currentTimeMillis()+30000;
+                        }
+                    }
+                    return Dns.SYSTEM.lookup(name);
+                }
+            });
+        }
+        client = builder.build();
+        if (!probe) {
+            if (!p.getString("server").matches("[a-f0-9]{32}")) throw new IOException("Invalid server");
+            relay = new Relay();
             relay.start(20000, true);
-            p.put("local",relay.base());
+            endpoints = new JSONObject().put("server",p.getString("server")).put("jellyfin",origin)
+                .put("local",relay.base()).put("pairing",pairing).toString();
         }
-        endpoints = p.toString();
     }
 
-    void configureSocket(okhttp3.OkHttpClient.Builder builder, okhttp3.HttpUrl url) {
-        if (url.isHttps() && url.port() == 443 && origin.equals("https://" + url.host()))
-            builder.sslSocketFactory(tls, trust);
+    OkHttpClient.Builder configureSocket(OkHttpClient.Builder builder, HttpUrl url) {
+        if (url.isHttps() && origin.equals("https://" + url.host() + (url.port()==443 ? "" : ":"+url.port())))
+            return client.newBuilder().pingInterval(20,TimeUnit.SECONDS);
+        return builder;
     }
 
-    void stop() { if (relay != null) relay.stop(); }
-    HttpsURLConnection pair(String action) throws IOException { return connect(pairing, "/v1/" + action); }
-    private HttpsURLConnection connect(String base, String path) throws IOException {
-        HttpsURLConnection c = (HttpsURLConnection)new URL(base + path).openConnection();
-        c.setSSLSocketFactory(tls);
-        c.setInstanceFollowRedirects(false);
-        c.setConnectTimeout(10000);
-        c.setReadTimeout(30000);
-        return c;
+    void stop() { if (relay != null) relay.stop(); client.connectionPool().evictAll(); }
+
+    okhttp3.Response check() throws IOException {
+        return client.newCall(new Request.Builder().url(origin+"/System/Info/Public").build()).execute();
+    }
+
+    okhttp3.Response pair(String action, String body) throws IOException {
+        if (pairing == null) throw new IOException();
+        return client.newCall(new Request.Builder().url(pairing+"/v1/"+action)
+            .header("Content-Type","application/json")
+            .post(RequestBody.create(body.getBytes("UTF-8"),null)).build()).execute();
     }
 
     // Only the catalogue can use this ephemeral loopback path. No open proxy,
@@ -111,7 +169,7 @@ final class HomeProfile {
                 (from != null && !app.equals(from) && !("http://"+headers.get("host")).equals(from)) ||
                 !s.getUri().startsWith(prefix+"/")) return reject(Response.Status.FORBIDDEN);
             if (s.getMethod()==Method.OPTIONS) return cors(newFixedLengthResponse(Response.Status.NO_CONTENT,"text/plain",""));
-            HttpsURLConnection c = null;
+            okhttp3.Response incoming = null;
             try {
                 String method = s.getMethod().name();
                 if (!method.matches("GET|HEAD|POST|DELETE") || headers.containsKey("transfer-encoding"))
@@ -121,43 +179,29 @@ final class HomeProfile {
                     return reject(Response.Status.BAD_REQUEST);
                 String path = new URI(null,null,s.getUri().substring(prefix.length()),null).toASCIIString();
                 if (s.getQueryParameterString()!=null) path += "?" + s.getQueryParameterString();
-                c = connect(origin,path);
-                c.setRequestMethod(method);
+                Request.Builder request = new Request.Builder().url(origin+path).header("Accept-Encoding","identity");
                 for (String name : new String[]{"authorization","x-emby-authorization","x-emby-token","x-mediabrowser-token",
                         "range","if-range","content-type","accept","accept-language","if-none-match"})
-                    if (headers.containsKey(name)) c.setRequestProperty(name,headers.get(name));
-                c.setRequestProperty("Accept-Encoding","identity");
-                if (length>0) {
-                    c.setDoOutput(true);
-                    c.setFixedLengthStreamingMode(length);
-                    try (OutputStream out = c.getOutputStream()) {
-                        byte[] bytes = new byte[8192];
-                        while (length>0) {
-                            int n = s.getInputStream().read(bytes,0,Math.min(length,bytes.length));
-                            if (n<0) throw new EOFException();
-                            out.write(bytes,0,n);
-                            length-=n;
-                        }
-                    }
+                    if (headers.containsKey(name)) request.header(name,headers.get(name));
+                RequestBody payload = null;
+                if (length>0 || method.equals("POST")) {
+                    byte[] data = new byte[length];
+                    new DataInputStream(s.getInputStream()).readFully(data);
+                    payload = RequestBody.create(data,null);
                 }
-                int code = c.getResponseCode();
+                incoming = client.newCall(request.method(method,payload).build()).execute();
+                int code = incoming.code();
                 Response.Status status = Response.Status.lookup(code);
                 if (status==null || (code>=300 && code<400 && code!=304)) throw new IOException();
-                InputStream body = code>=400 ? c.getErrorStream() : c.getInputStream();
-                final HttpsURLConnection connection = c;
-                InputStream stream = new FilterInputStream(body==null ? new ByteArrayInputStream(new byte[0]) : body) {
-                    @Override public void close() throws IOException {
-                        try { super.close(); } finally { connection.disconnect(); }
-                    }
-                };
-                long size = c.getContentLengthLong();
-                Response r = size<0 ? newChunkedResponse(status,c.getContentType(),stream) :
-                    newFixedLengthResponse(status,c.getContentType(),stream,size);
+                InputStream stream = incoming.body().byteStream();
+                long size = incoming.body().contentLength();
+                Response r = size<0 ? newChunkedResponse(status,incoming.header("Content-Type"),stream) :
+                    newFixedLengthResponse(status,incoming.header("Content-Type"),stream,size);
                 for (String name : new String[]{"Content-Range","Accept-Ranges","Cache-Control","ETag","Last-Modified"})
-                    if (c.getHeaderField(name)!=null) r.addHeader(name,c.getHeaderField(name));
+                    if (incoming.header(name)!=null) r.addHeader(name,incoming.header(name));
                 return cors(r);
             } catch (Exception e) {
-                if (c!=null) c.disconnect();
+                if (incoming!=null) incoming.close();
                 return reject(Response.Status.INTERNAL_ERROR);
             }
         }

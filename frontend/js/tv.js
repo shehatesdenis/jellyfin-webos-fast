@@ -4,22 +4,29 @@ var tv = (function () {
     var base, serverId, session, storageKey, panel, controls, back, origin, revision = 0, poll, playbackChanged;
     function url(path) { return transport.resolve(base + path); }
 
+    var viewers = [];
+
+    function authorization(account) {
+        var device = window.FastTV ? 'Android TV' : 'LG webOS';
+        var id = account && account.deviceId || appInfo.deviceId;
+        var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
+            id + '", Version="' + appInfo.appVersion + '"';
+        return account ? auth + ', Token="' + account.AccessToken + '"' : auth;
+    }
+
     function api(path, data, method) {
         var current = path.indexOf('/QuickConnect/') === 0 || path === '/Users/AuthenticateWithQuickConnect' ? null : session;
         var req = new XMLHttpRequest();
         var promise = new Promise(function (resolve, reject) {
             req.open(method || (data ? 'POST' : 'GET'), url(path));
             req.timeout = 20000;
-            var device = window.FastTV ? 'Android TV' : 'LG webOS';
-            var auth = 'MediaBrowser Client="Jellyfin Fast", Device="' + device + '", DeviceId="' +
-                appInfo.deviceId + '", Version="' + appInfo.appVersion + '"';
-            if (current) auth += ', Token="' + current.AccessToken + '"';
-            req.setRequestHeader('Authorization', auth);
+            req.setRequestHeader('Authorization', authorization(current));
             if (data) req.setRequestHeader('Content-Type', 'application/json');
             req.onload = function () {
                 if (req.status === 401 && current && current === session && path.indexOf('/JellyfinEnhanced/') !== 0) {
                     reset();
-                    login('Сеанс истёк. Войдите заново.');
+                    if (viewers.length) chooseViewer('Сеанс истёк. Войдите заново или выберите другой профиль.');
+                    else login('Сеанс истёк. Войдите заново.');
                 }
                 if (req.status < 200 || req.status >= 300) return reject(req.status);
                 try { resolve(req.responseText ? JSON.parse(req.responseText) : null); }
@@ -51,7 +58,7 @@ var tv = (function () {
 
     function keys(e) {
         var k = e.keyCode, i = controls.indexOf(e.target);
-        var editing = e.target.tagName === 'INPUT';
+        var editing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
         e.stopPropagation();
         if (k === 461 || k === 27 || e.key === 'BrowserBack') back();
         else if (k === 13 && !editing) {
@@ -72,7 +79,7 @@ var tv = (function () {
             panel = document.createElement('div');
             panel.id = 'screen';
             panel.onmousedown = function (e) {
-                if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') e.preventDefault();
+                if (!/^(INPUT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) e.preventDefault();
             };
             document.body.appendChild(panel);
             panel.addEventListener('keydown', keys);
@@ -103,37 +110,126 @@ var tv = (function () {
     }
 
     function servers() {
-        syncPlay.leave();
+        deactivate();
         close();
-        fastMenu.stop();
         document.querySelector('.container').style.display = '';
         startDiscovery();
         navigationInit();
     }
 
-    function reset() {
+    function saveViewers() {
+        if (viewers.length) storage.set(storageKey, {viewers:viewers});
+        else storage.remove(storageKey);
+    }
+
+    function deactivate() {
         syncPlay.leave();
-        session = null;
-        storage.remove(storageKey);
-        fastMenu.stop();
-        close();
         player.stop();
+        fastMenu.stop();
+        session = null;
+        playbackChanged = false;
+    }
+
+    function reset() {
+        var id = session.id;
+        deactivate();
+        viewers = viewers.filter(function (v) { return v.id !== id; });
+        saveViewers();
+        close();
+    }
+
+    function activate(account) {
+        session = account;
+        appInfo.deviceId = account.deviceId;
+        viewers = [account].concat(viewers.filter(function (v) { return v.id !== account.id; }));
+        saveViewers();
+        close();
+        fastMenu.start(account.id,serverId);
     }
 
     function enter(result) {
-        if (session && session.AccessToken !== result.AccessToken) {
-            syncPlay.leave();
-            api('/Sessions/Logout', null, 'POST').catch(function () {});
-            fastMenu.stop();
+        var user = result.User;
+        if (!user || !user.Id || !result.AccessToken) return login('Сервер не вернул данные пользователя.');
+        activate({AccessToken:result.AccessToken, id:user.Id, name:user.Name,
+            tag:user.PrimaryImageTag, deviceId:appInfo.deviceId});
+    }
+
+    function avatar(parent, account) {
+        var badge = document.createElement('span');
+        badge.className = 'avatar';
+        badge.textContent = (account.name || '?').slice(0,1).toUpperCase();
+        parent.insertBefore(badge, parent.firstChild);
+        var req = new XMLHttpRequest();
+        function load(path) {
+            req.open('GET', url(path));
+            req.setRequestHeader('Authorization', authorization(account));
+            req.responseType = 'blob';
+            req.timeout = 8000;
+            req.send();
         }
-        session = { AccessToken: result.AccessToken, id: result.User.Id, name: result.User.Name };
-        storage.set(storageKey, session);
-        close();
-        fastMenu.start(session.id,serverId);
+        var legacy = false;
+        req.onload = function () {
+            if (!document.body.contains(badge)) return;
+            if (req.status === 404 && account.tag && !legacy) {
+                legacy = true;
+                return load('/Users/' + encodeURIComponent(account.id) + '/Images/Primary?maxWidth=180');
+            }
+            if (req.status !== 200 || !req.response ||
+                    !/^image\//i.test(req.response.type) || req.response.size > 8388608) return;
+            var img = document.createElement('img');
+            img.alt = '';
+            var objectUrl = URL.createObjectURL(req.response);
+            img.onerror = function () { URL.revokeObjectURL(objectUrl); };
+            img.onload = function () {
+                URL.revokeObjectURL(objectUrl);
+                badge.textContent = '';
+                badge.appendChild(img);
+            };
+            img.src = objectUrl;
+        };
+        load('/UserImage?userId=' + encodeURIComponent(account.id) +
+            (account.tag ? '&tag=' + encodeURIComponent(account.tag) : ''));
+    }
+
+    function selectViewer(account) {
+        var key = screen('Проверка входа…', function () { chooseViewer(); });
+        btn('Назад', back);
+        session = account;
+        appInfo.deviceId = account.deviceId;
+        api('/Users/Me').then(function (me) {
+            if (revision !== key) return;
+            if (!me || me.Id !== account.id) return chooseViewer('Не удалось подтвердить профиль.');
+            account.name = me.Name;
+            account.tag = me.PrimaryImageTag;
+            activate(account);
+        }, function () {
+            if (revision === key) chooseViewer('Сервер недоступен. Повторите вход позже.');
+        });
+    }
+
+    function chooseViewer(message) {
+        deactivate();
+        screen('Кто смотрит?', servers);
+        panel.className = 'viewers';
+        if (message) node('p', message);
+        viewers.forEach(function (account) {
+            var option = btn(account.name, function () { selectViewer(account); });
+            option.className = 'viewer';
+            avatar(option, account);
+        });
+        btn('Добавить аккаунт', function () { login(); });
+        btn('Сменить сервер', servers);
+    }
+
+    function newDevice() {
+        // Jellyfin can replace tokens on another login with the same DeviceId.
+        appInfo.deviceId = 'fast-' + Array.prototype.join.call(window.crypto.getRandomValues(new Uint32Array(4)), '-');
     }
 
     function login(error) {
-        var key = screen('Вход в Jellyfin', servers);
+        deactivate();
+        newDevice();
+        var key = screen('Вход в Jellyfin', viewers.length ? function () { chooseViewer(); } : servers);
         var note = node('p', error || base);
         var paired = transport.pairing(serverId);
         btn('Быстрое подключение', function () { quick(); });
@@ -159,7 +255,9 @@ var tv = (function () {
             });
             pw.value = '';
         });
+        if (viewers.length) btn('К выбору зрителя', function () { chooseViewer(); });
         btn('Сменить сервер', servers);
+        btn('Настройки подключения', function () { networkSettings(function () { login(); }); });
         btn('Обновления', function () { updateScreen(function () { login(); }); });
         if (!paired) return;
         var card = node('aside');
@@ -320,21 +418,20 @@ var tv = (function () {
         address = transport.canonical(address, id);
         base = address.replace(/\/+$/, '');
         storageKey = 'fast:' + base + ':' + id;
-        if (oldKey !== storageKey && storage.exists(oldKey)) {
+        if (oldKey !== storageKey && !transport.custom() && storage.exists(oldKey)) {
             if (!storage.exists(storageKey)) storage.set(storageKey, storage.get(oldKey));
             storage.remove(oldKey);
         }
-        session = storage.get(storageKey);
-        if (!session) return login();
-        var key = screen('Проверка входа…', servers);
-        btn('Назад', servers);
-        api('/Users/Me').then(function (me) {
-            if (revision !== key) return;
-            session.id = me.Id;
-            session.name = me.Name;
-            close();
-            fastMenu.start(me.Id,serverId);
-        }, function () { if (revision === key) servers(); });
+        var saved = storage.get(storageKey);
+        viewers = saved && Array.isArray(saved.viewers) ? saved.viewers : [];
+        if (saved && saved.AccessToken && saved.id) {
+            saved.deviceId = getDeviceId();
+            viewers = [saved];
+            saveViewers();
+        }
+        if (!viewers.length) return login();
+        if (viewers.length > 1) return chooseViewer();
+        selectViewer(viewers[0]);
     }
 
     function fullWeb() {
@@ -434,13 +531,143 @@ var tv = (function () {
         updateScreen(close);
     }
 
+    function networkSettings(previous) {
+        var key = screen('Настройки подключения', previous);
+        panel.className = 'network';
+        var p = transport.profile(), busy = false;
+        var mode = p.dnsMode || 'system', auth = !!p.pairHost && p.authEnabled !== false;
+        var modes = {system:'Системный DNS', auto:'DNS через HTTPS · резерв системный', strict:'Только DNS через HTTPS'};
+        var note = node('p', 'Для Jellyfin и сервиса входа. Укажите HTTPS-адреса без пути. При необходимости добавьте порт.');
+        note.setAttribute('aria-live', 'polite');
+        function field(title, text, multiline) {
+            var label = node('label', title);
+            var input = control(multiline ? 'textarea' : 'input');
+            label.htmlFor = input.id = 'network-' + controls.length;
+            input.value = text || '';
+            input.autocomplete = 'off';
+            input.spellcheck = false;
+            input.maxLength = multiline ? 32768 : 1024;
+            return input;
+        }
+        var host = field('Сервер Jellyfin', p.jellyfinHost || (base && /^https:\/\//.test(base) ? base : ''));
+        var resolver = field('Адрес DNS через HTTPS', p.dns);
+        resolver.placeholder = 'https://dns.example.org/dns-query';
+        var modeButton = btn(modes[mode], function () {
+            mode = {system:'auto',auto:'strict',strict:'system'}[mode];
+            modeButton.textContent = modes[mode];
+        });
+        var broker = field('Сервис QR-входа через Authentik', p.pairHost);
+        function authLabel() { return 'Вход через Authentik · ' + (auth ? 'Включён' : 'Выключен'); }
+        var toggle = btn(authLabel(), function () { auth = !auth; toggle.textContent = authLabel(); });
+        var cert = field('Сертификат центра сертификации · PEM или Base64', p.ca, true);
+        cert.placeholder = 'Оставьте пустым для системных сертификатов';
+        btn('Использовать системные сертификаты', function () { cert.value = ''; });
+        function hostname(value) {
+            var name = value.trim().toLowerCase().replace(/^https:\/\//,'').replace(/(:443)?\/?$/,'');
+            var parts = name.split(':');
+            if (parts.length > 2 || (parts.length === 2 && (!/^[1-9]\d{0,4}$/.test(parts[1]) || +parts[1] > 65535)))
+                throw Error('Проверьте порт HTTPS.');
+            if (!name || parts[0].length > 253 || !parts[0].split('.').every(function (s) {
+                return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s);
+            })) throw Error('Укажите домен без пути.');
+            return name;
+        }
+        function candidate() {
+            var ca = cert.value.trim(), dns = resolver.value.trim();
+            if (ca) {
+                ca = ca.replace(/^-----BEGIN CERTIFICATE-----/,'').replace(/-----END CERTIFICATE-----$/,'').replace(/\s/g,'');
+                if (!/^[A-Za-z0-9+/]+={0,2}$/.test(ca)) throw Error('Нужен один открытый сертификат X.509 без приватного ключа.');
+                ca = '-----BEGIN CERTIFICATE-----\n' + ca.match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----';
+            }
+            if ((mode !== 'system' || dns) && !/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[^?#\s]*)?$/i.test(dns))
+                throw Error('Укажите HTTPS-адрес DNS без параметров.');
+            if (auth && !broker.value.trim()) throw Error('Для Authentik нужен адрес сервиса QR-входа.');
+            return {jellyfinHost:hostname(host.value), pairHost:broker.value.trim() ? hostname(broker.value) : '',
+                authEnabled:auth, ca:ca, dns:dns, dnsMode:mode};
+        }
+        function apply(value) {
+            try { transport.save(value); }
+            catch (err) { note.textContent = 'Не удалось сохранить настройки на устройстве.'; return; }
+            syncPlay.leave();
+            if (window.FastTV && FastTV.reloadCatalogue) FastTV.reloadCatalogue();
+            else window.location.reload();
+        }
+        function test(save) {
+            if (busy) return;
+            var data;
+            try { data = candidate(); }
+            catch (err) { note.textContent = err.message; return; }
+            busy = true;
+            note.textContent = 'Проверяем соединение с Jellyfin…';
+            transport.probe(data).then(function (result) {
+                if (key !== revision || result.error !== 'dns' || data.dnsMode !== 'auto') return result;
+                var fallback = JSON.parse(JSON.stringify(data));
+                fallback.dnsMode = 'system';
+                return transport.probe(fallback).then(function (response) {
+                    response.fallback = true;
+                    return response;
+                });
+            }).then(function (result) {
+                busy = false;
+                if (key !== revision) return;
+                var current;
+                try { current = candidate(); } catch (ignore) {}
+                if (JSON.stringify(data) !== JSON.stringify(current)) {
+                    note.textContent = 'Настройки изменились. Повторите проверку.';
+                    return;
+                }
+                var id = String(result.server || '').replace(/-/g,'').toLowerCase();
+                if (result.error || !/^[a-f0-9]{32}$/.test(id)) {
+                    note.textContent = {dns:'Не удалось определить адрес. Проверьте DNS и его сертификат.',
+                        network:'Нет соединения с Jellyfin. Проверьте домен и сертификат.',
+                        profile:'Проверьте адреса и формат сертификата.'}[result.error] || 'Сервер не вернул данные Jellyfin.';
+                    return;
+                }
+                data.server = id;
+                if (result.fallback) {
+                    var warning = 'DNS через HTTPS недоступен. Jellyfin отвечает через системный DNS.';
+                    if (!save) { note.textContent = warning; return; }
+                    screen('Использовать резервный DNS?', function () { networkSettings(previous); });
+                    note = node('p', warning + ' Приложение будет повторять попытки через HTTPS.');
+                    btn('Отмена', back);
+                    btn('Сохранить с резервным DNS', function () { apply(data); });
+                } else if (save) apply(data);
+                else note.textContent = 'Соединение с Jellyfin установлено. Можно сохранить настройки.';
+            }, function () {
+                busy = false;
+                if (key === revision) note.textContent = 'Служба подключения не отвечает. Повторите проверку.';
+            });
+        }
+        var actions = node('aside');
+        actions.appendChild(btn('Проверить', function () { test(false); }));
+        actions.appendChild(btn('Сохранить и подключиться', function () { test(true); }));
+        actions.appendChild(btn('Вернуть исходные настройки', function () {
+            screen('Вернуть исходные настройки?', function () { networkSettings(previous); });
+            note = node('p', 'Сохранённые аккаунты останутся на устройстве.');
+            btn('Отмена', back);
+            btn('Сбросить подключение', function () { apply(); });
+        }));
+        actions.appendChild(btn('Назад', back));
+        actions.appendChild(note);
+    }
+
     function settings() {
         screen(session.name);
+        panel.className = 'profile';
+        avatar(panel.firstChild, session);
         node('p', base);
         btn('К каталогу', close);
         btn('SyncPlay · ' + (syncPlay.group() ? syncPlay.group().GroupName : 'Совместный просмотр'), function () { syncScreen(); });
+        btn('Кто смотрит?', function () { chooseViewer(); });
+        btn('Добавить аккаунт', function () { login(); });
+        btn('Настройки подключения', function () { networkSettings(settings); });
         btn('Обновления', function () { updateScreen(settings); });
-        if (transport.pairing(serverId)) btn('Войти через Authentik', function () { authentik(settings); });
+        if (transport.pairing(serverId)) btn('Войти через Authentik', function () {
+            deactivate();
+            newDevice();
+            var previous = viewers[0];
+            authentik(function () { activate(previous); settings(); });
+        });
         btn('Jellyfin Web · полный интерфейс', fullWeb);
         function artworkLabel() {
             return 'Разрешить HTTP для постеров TMDB · ' + (storage.get('allowHttpPosters') ? 'Да' : 'Нет');
@@ -454,7 +681,7 @@ var tv = (function () {
             syncPlay.leave();
             api('/Sessions/Logout', null, 'POST').catch(function () {});
             reset();
-            login();
+            if (viewers.length) chooseViewer(); else login();
         });
     }
 
@@ -740,6 +967,6 @@ var tv = (function () {
         }, failed(key, reload));
     }
 
-    return { playbackChanged:function () { playbackChanged = true; }, syncScreen:syncScreen, savedAudio:savedAudio, checkOnLaunch:checkOnLaunch, serverUpdates:serverUpdates, connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
+    return { networkSettings:networkSettings, playbackChanged:function () { playbackChanged = true; }, syncScreen:syncScreen, savedAudio:savedAudio, checkOnLaunch:checkOnLaunch, serverUpdates:serverUpdates, connect: connect, api: api, url: url, details: details, settings: settings, fullWeb: fullWeb,
         credentials: function () { return session; } };
 }());

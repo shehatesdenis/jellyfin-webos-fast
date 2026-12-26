@@ -5,7 +5,7 @@
     "bgImage": "assets/splash.png",
     "title": "Jellyfin Fast",
     "type": "web",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "splashBackground": "assets/splash.png",
     "bgColor": "#000b25",
     "vendor": "Community fork",

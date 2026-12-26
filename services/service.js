@@ -176,27 +176,33 @@ service.register('updates', function (message) {
             {returnValue:false,errorText:reason});
     });
 });
-function profileFields(p) {
-    if (!p || !/^[a-f0-9]{32}$/.test(p.server) || typeof p.ca !== 'string' || p.ca.length > 32768 ||
-            !/^-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\r\n]+-----END CERTIFICATE-----\s*$/.test(p.ca) ||
-            ![p.pairHost,p.jellyfinHost].every(function (h) {
-                return typeof h === 'string' && /^[a-zA-Z0-9.-]{1,253}$/.test(h);
-            })) throw Error('Invalid profile');
-    return {server:p.server,pairHost:p.pairHost,jellyfinHost:p.jellyfinHost,ca:p.ca};
-}
+var network = require('./network');
+service.register('checkProfile', function (message) {
+    function respond(error, id) {
+        message.respond({returnValue:true, error:error || '', server:id || ''});
+    }
+    try { network.check(message.payload.profile, respond); }
+    catch (err) { respond('profile'); }
+});
 transport.on('request', function (message) {
     var embedded = fs.existsSync(profilePath);
     var saved = message.payload && message.payload.profile;
-    if (!embedded && !saved) return message.respond({returnValue:true, configured:false});
+    var custom = message.payload && message.payload.custom;
+    if (!embedded && !saved && !custom) return message.respond({returnValue:true, configured:false});
     try {
-        var candidate = profileFields(embedded ? JSON.parse(fs.readFileSync(profilePath, 'utf8')) : saved);
-        if (activeProfile && JSON.stringify(candidate) !== JSON.stringify(activeProfile)) throw Error('Profile mismatch');
+        var seed = embedded ? JSON.parse(fs.readFileSync(profilePath, 'utf8')) : saved;
+        var candidate = network.profileFields(custom || seed);
+        if (activeProfile && JSON.stringify(candidate) !== JSON.stringify(activeProfile)) {
+            if (!endpoints) throw Error('Profile busy');
+            bridge.close();
+            endpoints = bridge = null;
+        }
         activeProfile = candidate;
     } catch (ignore) {
         return message.respond({returnValue:true, configured:false, invalidProfile:true});
     }
     function respond(value) {
-        message.respond({returnValue:true, configured:true, subscribed:!!message.isSubscription, endpoints:value, profile:activeProfile});
+        message.respond({returnValue:true, configured:true, subscribed:!!message.isSubscription, endpoints:value, profile:activeProfile, seed:seed});
     }
     if (endpoints) return respond(endpoints);
     waiting.push(respond);
