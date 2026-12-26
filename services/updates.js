@@ -17,12 +17,15 @@ var cachedSystemCa;
 
 function loadSystemCa() {
     if (cachedSystemCa !== undefined) return cachedSystemCa;
-    cachedSystemCa = null;
+    // Node 0.12 loads only the first certificate of a concatenated PEM.
+    // Include ISRG Root X1 for older TVs whose trust store predates it.
+    cachedSystemCa = [fs.readFileSync(__dirname + '/isrg-root-x1.pem.txt', 'utf8')];
     for (var i = 0; i < systemCaPaths.length; i++) {
         try {
             var pem = fs.readFileSync(systemCaPaths[i], 'utf8');
-            if (pem && pem.indexOf('BEGIN CERTIFICATE') !== -1) {
-                cachedSystemCa = pem;
+            var roots = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g);
+            if (roots) {
+                cachedSystemCa = cachedSystemCa.concat(roots);
                 break;
             }
         } catch (ignore) { /* try next system CA bundle */ }
@@ -39,8 +42,7 @@ function requestOptions() {
         agent: false,
         rejectUnauthorized: true
     };
-    var ca = loadSystemCa();
-    if (ca) options.ca = ca;
+    options.ca = loadSystemCa();
     return options;
 }
 
@@ -57,21 +59,28 @@ function decode(envelope) {
 }
 function check(done) {
     var sent = false;
-    function finish(data) { if (!sent) { sent = true; done(data); } }
+    function finish(data, reason) {
+        if (sent) return;
+        sent = true;
+        clearTimeout(deadline);
+        done(data, reason);
+    }
+    var deadline = setTimeout(function () { finish(null, 'timeout'); req.abort(); }, 15000);
     var req = https.get(requestOptions(), function (res) {
-        if (res.statusCode !== 200) { res.resume(); return finish(null); }
+        if (res.statusCode !== 200) { res.resume(); return finish(null, 'http'); }
         var body = '';
         res.setEncoding('utf8');
         res.on('data', function (chunk) {
             body += chunk;
-            if (body.length > 16384) { req.abort(); finish(null); }
+            if (body.length > 16384) { finish(null, 'format'); req.abort(); }
         });
-        res.on('error', function () { finish(null); });
+        res.on('error', function () { finish(null, 'network'); });
         res.on('end', function () {
-            try { finish(decode(body)); } catch (ignore) { finish(null); }
+            try { finish(decode(body)); } catch (ignore) { finish(null, 'signature'); }
         });
     });
-    req.setTimeout(12000, function () { req.abort(); finish(null); });
-    req.on('error', function () { finish(null); });
+    req.on('error', function (err) {
+        finish(null, /CERT|TLS|SSL|VERIFY|ISSUER/.test(err.code || '') ? 'tls' : 'network');
+    });
 }
 module.exports = {check:check, decode:decode, requestOptions:requestOptions};

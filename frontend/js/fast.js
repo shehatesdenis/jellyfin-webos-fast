@@ -190,11 +190,15 @@ var fastMenu = (function () {
             else if (item._nextUp) meta = 'Далее · ' + meta;
             var tag = item.ImageTags && item.ImageTags.Primary;
             var imageId = item.Id;
-            if ((!tag || item._nextUp) && item.SeriesId && item.SeriesPrimaryImageTag) {
+            if (mode === 1 && (item.Type === 'Episode' || item.SeriesId)) {
+                imageId = item.SeriesId;
+                tag = item.SeriesPrimaryImageTag;
+            } else if (!tag && item.SeriesId && item.SeriesPrimaryImageTag) {
                 tag = item.SeriesPrimaryImageTag;
                 imageId = item.SeriesId;
             }
-            if (tag) url = tv.url('/Items/' + imageId + '/Images/Primary?maxWidth=240&maxHeight=320&quality=80&tag=' + encodeURIComponent(tag));
+            if (imageId && (tag || mode === 1)) url = tv.url('/Items/' + encodeURIComponent(imageId) +
+                '/Images/Primary?maxWidth=240&maxHeight=320&quality=80' + (tag ? '&tag=' + encodeURIComponent(tag) : ''));
         }
         if (remote && url) {
             tile.dataset.path = item.posterPath;
